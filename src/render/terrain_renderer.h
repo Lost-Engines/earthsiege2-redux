@@ -22,6 +22,7 @@ struct terrain_view {
   camera_projection projection;
   rectangle bounds{0, 0, 319, 239};
   unsigned int detail{2};
+  double cutoff_multiplier{1};
 };
 
 struct terrain_command {

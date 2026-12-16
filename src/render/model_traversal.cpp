@@ -16,6 +16,7 @@ class bsp_walker {
   bsp_part const &part;
   vec3<int32_t> const &eye;
   std::span<model_transform const> transforms;
+  bool extended;
   std::vector<uint16_t> order;
 
   void child(int16_t reference, unsigned int depth) {
@@ -34,15 +35,16 @@ class bsp_walker {
   void node(unsigned int index, unsigned int depth) {
     if(index >= part.nodes.size() || depth > part.nodes.size()) throw std::runtime_error{"invalid or cyclic model BSP"};
     auto const &plane{part.nodes[index]};
-    int32_t distance{0};
+    int64_t distance{0};
     if(plane.transform < 0) {
-      distance = wrap(static_cast<int64_t>(eye[0]) * plane.normal[0] + static_cast<int64_t>(eye[1]) * plane.normal[1] + static_cast<int64_t>(eye[2]) * plane.normal[2]);
+      distance = int64_t(eye[0]) * plane.normal[0] + static_cast<int64_t>(eye[1]) * plane.normal[1] + static_cast<int64_t>(eye[2]) * plane.normal[2];
     } else {
       auto const transform{static_cast<unsigned int>(plane.transform)};
       if(transform >= transforms.size()) throw std::runtime_error{"BSP transform index exceeds pose count"};
       distance = inverse_plane_distance(eye, transforms[transform], plane.normal);
     }
-    distance = wrap(static_cast<int64_t>(distance) - plane.constant);
+    distance -= plane.constant;
+    if(!extended) distance = wrap(distance);
     // Far half-space first; the authored BSP, rather than a depth buffer or
     // polygon-centre sort, determines the original painter order.
     child(distance < 0 ? plane.front : plane.back, depth + 1);
@@ -50,10 +52,11 @@ class bsp_walker {
   }
 
 public:
-  bsp_walker(bsp_part const &source, vec3<int32_t> const &view, std::span<model_transform const> poses)
+  bsp_walker(bsp_part const &source, vec3<int32_t> const &view, std::span<model_transform const> poses, bool wide)
     : part{source},
       eye{view},
-      transforms{poses} {}
+      transforms{poses},
+      extended{wide} {}
   auto run()->std::vector<uint16_t> {
     if(!part.nodes.empty()) node(0, 0);
     return std::move(order);
@@ -71,6 +74,12 @@ auto approximate_distance(vec3<int32_t> const &point)->int32_t {
 
 auto projected_radius(int16_t radius, vec3<int32_t> const &eye, model_detail const &detail)->int32_t {
   int32_t const distance{std::max(1, approximate_distance(eye) - radius)};
+  if(detail.distance_multiplier != 1) {
+    // Scale before integer division so even subpixel models get the
+    // correct transition distances. One is the original minimum radius.
+    double pixels = double(radius) * (1u << detail.projection_shift) * detail.distance_multiplier / distance;
+    return int(int64_t(std::clamp(pixels, 1., 10000000.)) * detail.scale >> 10);
+  }
   int32_t projected{wrap(static_cast<int64_t>(radius) * (int64_t{1} << detail.projection_shift)) / distance};
   if(projected == 0) projected = 1;
   int64_t const scaled{static_cast<int64_t>(projected) * detail.scale};
@@ -80,8 +89,8 @@ auto projected_radius(int16_t radius, vec3<int32_t> const &eye, model_detail con
 
 } // anonymous namespace
 
-auto bsp_draw_order(bsp_part const &part, vec3<int32_t> const &eye, std::span<model_transform const> transforms)->std::vector<uint16_t> {
-  return bsp_walker{part, eye, transforms}.run();
+auto bsp_draw_order(bsp_part const &part, vec3<int32_t> const &eye, std::span<model_transform const> transforms, bool extended)->std::vector<uint16_t> {
+  return bsp_walker{part, eye, transforms, extended}.run();
 }
 
 auto cell_draw_index(cell_part const &part, std::span<uint16_t const> frames)->unsigned int {

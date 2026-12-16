@@ -14,7 +14,7 @@ auto rounded(int64_t value)->int32_t {
 
 } // anonymous namespace
 
-auto inverse_plane_distance(vec3<int32_t> const &eye, model_transform const &transform, vec3<int16_t> const &normal)->int32_t {
+auto inverse_plane_distance(vec3<int32_t> const &eye, model_transform const &transform, vec3<int16_t> const &normal)->int64_t {
   vec3<int32_t> relative;
   for(size_t i{0}; i < 3; ++i) relative[i] = wrap_long(static_cast<int64_t>(eye[i]) - transform.translation[i]);
   auto matrix{transform};
@@ -23,7 +23,7 @@ auto inverse_plane_distance(vec3<int32_t> const &eye, model_transform const &tra
   auto const local{rotate_vector(relative, inverse_transform(matrix))};
   int64_t result{0};
   for(size_t i{0}; i < 3; ++i) result += static_cast<int64_t>(local[i]) * normal[i];
-  return wrap_long(result);
+  return result;
 }
 
 auto interpolate_pose(animation_pose const &from, animation_pose const &to, int16_t fraction)->animation_pose {

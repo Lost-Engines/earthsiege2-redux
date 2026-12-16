@@ -168,14 +168,18 @@ auto project_texture(std::span<vec3<int32_t> const> points, std::span<vec2<int32
                      std::span<uint8_t const> shades, texture_view const &view, int mode, bool perspective)->std::vector<texture_vertex> {
   if(points.size() != uv.size() || points.size() != shades.size() || view.shift > 30 || view.near_distance <= 0) throw std::invalid_argument{"invalid texture projection inputs"};
   if(points.empty()) return {};
+  auto const offset = [&](int32_t coordinate, int32_t depth){
+    if(view.focal_pixels) return int(int64_t(coordinate) * view.focal_pixels / depth);
+    return wrap_long(int64_t(coordinate) << view.shift) / depth;
+  };
   std::vector<texture_vertex> prepared;
   for(size_t i{0}; i < points.size(); ++i) {
     auto const &p{points[i]};
     bool const inside{p[1] >= view.near_distance};
     auto const scale{int64_t{1} << view.shift};
     auto const q{inside && perspective ? wrap_long(scale * 65536 / p[1]) : 0};
-    prepared.push_back({inside ? wrap_long(wrap_long(p[0] * scale) / p[1] + view.centre[0]) : 0,
-      inside ? wrap_long(static_cast<int64_t>(view.centre[1]) - wrap_long(p[2] * scale) / p[1]) : 0,
+    prepared.push_back({inside ? wrap_long(offset(p[0], p[1]) + view.centre[0]) : 0,
+      inside ? wrap_long(static_cast<int64_t>(view.centre[1]) - offset(p[2], p[1])) : 0,
       perspective ? p[1] : 0, wrap_long(static_cast<int64_t>(uv[i][0]) * (perspective ? 65536 : 256)),
       wrap_long(static_cast<int64_t>(uv[i][1]) * (perspective ? 65536 : 256)), q, (shades[i] * 31) << 8});
   }
@@ -201,6 +205,15 @@ auto project_texture(std::span<vec3<int32_t> const> points, std::span<vec2<int32
       texture_vertex p{wrap_long(static_cast<int64_t>(pa[0]) + multiply(pb[0] - pa[0], t) + view.centre[0]),
         wrap_long(static_cast<int64_t>(view.centre[1]) - pa[2] - multiply(pb[2] - pa[2], t)), view.near_distance, 0, 0, perspective ? 65536 : 0, 0};
       for(size_t field : {3U, 4U, 6U}) p[field] = wrap_long(static_cast<int64_t>(a[field]) + multiply(b[field] - a[field], t));
+      if(view.focal_pixels) {
+        p[0] = view.centre[0] + offset(p[0] - view.centre[0], view.near_distance);
+        p[1] = view.centre[1] + offset(p[1] - view.centre[1], view.near_distance);
+        if(perspective) {
+          p[5] = int((int64_t{65536} << view.shift) / view.near_distance);
+          p[3] = multiply(p[3], p[5]);
+          p[4] = multiply(p[4], p[5]);
+        }
+      }
       if(mode != 2) p[6] = 0;
       result.push_back(p);
     }

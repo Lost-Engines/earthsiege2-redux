@@ -6,6 +6,18 @@ namespace earthsiege2 {
 auto model_visibility(vec3<int32_t> centre, int16_t radius,
                       camera_projection const &projection, rectangle const &bounds)->int {
   if(wrap_long(int64_t(centre[1]) + radius) <= projection.near_distance) return 0;
+  if(projection.focal_pixels) {
+    // Test the bounding sphere against all four planes. The projection
+    // centre can lie outside the canvas when looking through a side window.
+    if(centre[1] <= radius) return 1;
+    auto outside = [&](int64_t axis, int offset){
+      return axis * projection.focal_pixels - int64_t(offset) * centre[1] >
+             int64_t(radius) * (projection.focal_pixels + std::abs(offset)) + 3LL * centre[1];
+    };
+    auto [cx, cy] = projection.centre;
+    return outside(-centre[0], cx - bounds.left) || outside(centre[0], bounds.right - cx) ||
+           outside(centre[2], cy - bounds.top) || outside(-centre[2], bounds.bottom - cy) ? 0 : 1;
+  }
   auto width = bounds.left + projection.centre[0];
   if(width < 0) width = bounds.right - projection.centre[0];
   auto focal = int32_t{1} << projection.perspective_shift;

@@ -29,6 +29,10 @@ vec2<int32_t> project_point(vec3<int32_t> const &point, camera_projection const 
   /// Original coordinates use Y forward and Z up, with signed wrapping shifts
   auto const shift{view.perspective_shift ? view.perspective_shift & 31 : 8};
   auto const denominator{view.perspective_shift ? point[1] : view.orthographic_divisor};
+  if(view.focal_pixels) {
+    return {view.centre[0] + int(int64_t(point[0]) * view.focal_pixels / denominator),
+            view.centre[1] - int(int64_t(point[2]) * view.focal_pixels / denominator)};
+  }
   auto const horizontal{wrap_long(static_cast<int64_t>(point[0]) * (int64_t{1} << shift))};
   auto const vertical{wrap_long(static_cast<int64_t>(point[2]) * (int64_t{1} << shift))};
   auto const x{wrap_long(static_cast<int64_t>(view.centre[0]) + divide(horizontal, denominator))};
@@ -56,7 +60,8 @@ std::vector<projected_vertex> project_polygon(std::span<camera_vertex const> con
       // Native intersections are already screen-scaled: near == 1 << shift is
       // assumed here, even if a caller supplies a nonstandard projection pair.
       result.push_back({
-        .position{wrap_long(static_cast<int64_t>(view.centre[0]) + x), wrap_long(static_cast<int64_t>(view.centre[1]) - z)},
+        .position = view.focal_pixels ? project_point({x, view.near_distance, z}, view, source)
+                                      : vec2<int32_t>{wrap_long(int64_t(view.centre[0]) + x), wrap_long(int64_t(view.centre[1]) - z)},
         .texture{interpolate(previous->texture[0], current.texture[0], numerator, denominator), interpolate(previous->texture[1], current.texture[1], numerator, denominator)},
         .shade{static_cast<uint16_t>(interpolate(previous->shade, current.shade, numerator, denominator))},
       });

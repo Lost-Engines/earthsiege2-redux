@@ -188,12 +188,13 @@ auto scene_renderer::draw(framebuffer &target, mission_scene const &scene, scene
   scene_render_counts counts;
   auto const surface{surface_of(scene.ground)};
   region.update(surface.columns, surface.rows, surface.cell_shift, surface.highest, view.position,
-                view.angles, view.projection, view.bounds, view.detail);
+                view.angles, view.projection, view.bounds, view.detail, view.cutoff_multiplier);
   if(view.sky) {
     sky_view sky;
     sky.scale = view.projection.perspective_shift - 8;
     sky.projection_shift = view.projection.perspective_shift;
     sky.centre = view.projection.centre;
+    sky.focal_pixels = view.projection.focal_pixels;
     sky.origin = view.canvas_origin;
     sky.pitch = view.angles[0];
     sky.roll = view.angles[1];
@@ -204,7 +205,7 @@ auto scene_renderer::draw(framebuffer &target, mission_scene const &scene, scene
   scene_order_view order_view{
       surface.cell_shift, {static_cast<int32_t>(surface.columns), static_cast<int32_t>(surface.rows)},
       view.position, {},
-      view.attached, region.radius << surface.cell_shift};
+      view.attached, region.radius << surface.cell_shift, view.cutoff_multiplier};
   if(!region.polygon.empty()) {
     auto const [xmin,
                 xmax]{std::ranges::minmax_element(region.polygon, {}, [](auto const &p){return p[0];})};
@@ -227,6 +228,8 @@ auto scene_renderer::draw(framebuffer &target, mission_scene const &scene, scene
   object_view.camera = inverse_transform(camera);
   object_view.projection = view.projection;
   object_view.bounds = view.bounds;
+  object_view.detail.distance_multiplier = view.lod_multiplier;
+  object_view.actor_detail.distance_multiplier = view.lod_multiplier;
   object_view.actor_detail.bias = 4 - std::min(view.herc_detail, 4u);
   auto draw_object{[&](size_t id, scene_entry const *entry = nullptr){
     // Render entries raise buildings and HERCs to their aim point. The
@@ -255,7 +258,8 @@ auto scene_renderer::draw(framebuffer &target, mission_scene const &scene, scene
       // Ground shapes use the fog slice already installed by their terrain
       // cell. They bypass object shading and precede its sorted objects.
       if(!entry.ground) {
-        shading.apply(raster_palette, tag, entry.distance, entry.radius);
+        int const shade_distance = int(std::min(1.0e9, entry.distance / view.cutoff_multiplier));
+        shading.apply(raster_palette, tag, shade_distance, entry.radius);
         fog_bias = fog_slice(entry.distance, order_view.visibility, fog_slices) * shade_levels * 256;
       }
       draw_object(entry.id, &entry);

@@ -13,6 +13,7 @@ struct sky_view {
   vec2<int32_t> origin{};
   rectangle bounds{0, 0, 319, 239};
   raster_regions const *regions{nullptr};
+  int focal_pixels{0};
 };
 
 void draw_sky(framebuffer &target, world_settings const &world, sky_view const &view);
