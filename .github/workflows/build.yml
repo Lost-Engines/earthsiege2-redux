@@ -45,11 +45,13 @@ jobs:
       - name: Identify code changes eligible for release
         id: classify
         env:
+          FORCED: ${{ github.event.forced }}
           BEFORE: ${{ github.event.before }}
           EVENT: ${{ github.event_name }}
         run: |
           release=false
-          if [[ "$EVENT" == push && "$GITHUB_REF" == refs/heads/master ]]; then
+          # A rebase can leave the previous tip outside the fetched history. Test the new tree without publishing a release.
+          if [[ "$EVENT" == push && "$GITHUB_REF" == refs/heads/master && "$FORCED" != true ]]; then
             base="$BEFORE"
             if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
               base=$(git hash-object -t tree /dev/null)
@@ -196,13 +198,13 @@ jobs:
       - name: Package and launch an extracted copy
         run: |
           set -euo pipefail
-          cmake --install build --prefix "$PWD/package/earthsiege2-cpp" --component Runtime
+          cmake --install build --prefix "$PWD/package/earthsiege2-redux" --component Runtime
           cmake -DPACKAGE_ROOT="$PWD/package" -DOUTPUT_DIR="$PWD/dist" -DPLATFORM="$PLATFORM" -P cmake/package.cmake
           python3 scripts/check_package.py dist/*
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: earthsiege2-cpp-${{ matrix.platform }}-${{ matrix.configuration }}
+          name: earthsiege2-redux-${{ matrix.platform }}-${{ matrix.configuration }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
@@ -231,7 +233,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: earthsiege2-cpp-*-Release
+          pattern: earthsiege2-redux-*-Release
           path: dist
           merge-multiple: true
       - name: Publish the tested packages
@@ -251,7 +253,7 @@ jobs:
           (cd dist && sha256sum -- *.tar.gz *.zip > SHA256SUMS)
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --draft --target "$GITHUB_SHA" \
-              --title "Earthsiege 2 C++ ${GITHUB_SHA:0:7}" \
+              --title "Earthsiege 2 Redux ${GITHUB_SHA:0:7}" \
               --notes 'Extract the complete archive and start earthsiege2 (earthsiege2.exe on Windows). The game data, manual, soundtrack and media libraries are included. macOS builds are for Apple Silicon.'
           fi
           gh release upload "$tag" "${packages[@]}" dist/SHA256SUMS --clobber

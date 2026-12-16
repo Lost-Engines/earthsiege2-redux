@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 with tempfile.TemporaryDirectory() as tmp:
-    root = Path(tmp) / "earthsiege2-cpp"
+    root = Path(tmp) / "earthsiege2-redux"
     shutil.unpack_archive(sys.argv[1], tmp)
     exe = root / ("earthsiege2.exe" if os.name == "nt" else "earthsiege2")
     for item in (exe, root / "assets/manual/index.html", root / "assets/game/VOL/SIMVOL0.VOL",
