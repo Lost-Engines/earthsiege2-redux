@@ -11,6 +11,36 @@ void require(bool condition, char const *message) {
   if(!condition) throw std::runtime_error{message};
 }
 
+void view_changes() {
+  framebuffer layer;
+  layer.begin_overlay();
+  layer.fill({0, 0, 639, 479}, 0);
+  for(auto [w, h] : {render_size{1367, 769}, render_size{925, 1037}, render_size{1, 1}}) {
+    framebuffer a(w, h), b(w, h), slide(w, h);
+    a.clear(1);
+    b.clear(2);
+    for(auto [x, y] : {std::pair{640, 0}, {-640, 0}, {0, 474}, {0, -474}}) {
+      int travel = std::abs(x + y);
+      for(int step : {0, 1, travel / 2, travel - 1, travel, travel + 5}) {
+        slide.clear(255);
+        slide_cockpit(slide, a, b, x, y, step);
+        auto pixels = slide.pixels();
+        auto from = std::ranges::count(pixels, 1), to = std::ranges::count(pixels, 2);
+        require(from + to == w * h, "gap in cockpit slide");
+        if(step == 0) require(!to, "slide start");
+        if(step >= travel) require(!from, "slide end");
+        if(step == travel / 2 && w > 1)
+          require(pixels.front() == (x + y > 0 ? 1 : 2) && pixels.back() != pixels.front(), "slide direction");
+      }
+    }
+    overlay_panel(slide, layer);
+    auto area = viewport::fit(w, h, 640, 480, false);
+    require(std::ranges::count(slide.pixels(), 0) == area.width * area.height, "dialog painted outside panel");
+    require(slide.pixels()[(h / 2) * w + w / 2] == 0, "black dialog ink");
+    if(w > 1) require(slide.pixels().front() == 2, "lost peripheral view in modal");
+  }
+}
+
 void distances() {
   terrain_region near, far;
   camera_projection projection{9, 256, 256, {960, 540}, 1152};
@@ -101,6 +131,7 @@ int main(int argc, char **argv) try {
     throw std::runtime_error{"accepted invalid multiplier"};
   }
   distances();
+  view_changes();
   projection_and_panels(resource_store{argv[1]});
   std::cout << "Redux distances, projection and all nine cockpit layouts passed\n";
 } catch(std::exception const &error) {

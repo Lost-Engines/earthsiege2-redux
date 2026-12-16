@@ -16,7 +16,9 @@ come from frame 431 of the first demo at 1920x1080.
 - Resize the window during play and the 3D view follows. The cockpit, instruments,
   menus and movies keep their original proportions and pixel art. A wide window
   reveals the side windows of your HERC. A tall one shows more sky and the lower
-  console. The heads-down displays still use the original instrument resolution.
+  console. Cockpit turns, pause dialogs and the preferences preview keep the
+  full-resolution view. The heads-down displays use the original instrument
+  resolution.
 - By default you can see ten times as far, up to the edge of the terrain. The
   fog and shading follow the new distance. On maps with standard cells, the three
   terrain settings go from radii of 6, 10 and 14 cells to 60, 100 and 140.

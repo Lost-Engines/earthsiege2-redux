@@ -1,9 +1,58 @@
 #include "mission_canvas.h"
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include "platform/viewport.h"
 
 namespace earthsiege2 {
+
+void overlay_panel(framebuffer &image, framebuffer const &layer) {
+  auto ink = layer.coverage();
+  if(ink.empty()) return;
+  auto panel = viewport::fit(image.width(), image.height(), layer.width(), layer.height(), false);
+  auto src = layer.pixels();
+  auto dst = image.pixels();
+  for(int y = 0; y < panel.height; ++y) {
+    int row = y * layer.height() / panel.height * layer.width();
+    int offset = (panel.y + y) * image.width() + panel.x;
+    for(int x = 0; x < panel.width; ++x) {
+      int i = row + x * layer.width() / panel.width;
+      if(ink[i]) dst[offset + x] = src[i];
+    }
+  }
+}
+
+void slide_cockpit(framebuffer &image, framebuffer const &from, framebuffer const &to,
+                   int dx, int dy, int moved) {
+  int w = image.width(), h = image.height();
+  int travel = std::abs(dx ? dx : dy);
+  if(!travel || from.width() != w || from.height() != h || to.width() != w || to.height() != h)
+    throw std::invalid_argument{"invalid cockpit slide"};
+  // Move by the distance between the authored panel origins. Sweep the
+  // join across the entire output so the peripheral glass changes too.
+  auto panel = viewport::fit(w, h, 640, 480, false);
+  int extent = dx ? w : h;
+  int span = dx ? panel.width * travel / 640 : panel.height * travel / 480;
+  span = std::min(span, extent);
+  int progress = std::clamp(moved, 0, travel);
+  bool reverse = dx < 0 || dy < 0;
+  if(reverse) progress = travel - progress;
+  int split = extent - extent * progress / travel;
+  int shift = span * progress / travel;
+  int stride = dx ? 1 : w;
+  auto left = (reverse ? to : from).pixels().subspan(shift * stride);
+  auto right = (reverse ? from : to).pixels().subspan((split + shift - span) * stride);
+  auto target = image.pixels();
+  if(dy) {
+    std::copy_n(left.begin(), split * w, target.begin());
+    std::copy_n(right.begin(), (h - split) * w, target.begin() + split * w);
+  } else {
+    for(int y = 0; y < h; ++y) {
+      std::copy_n(left.begin() + y * w, split, target.begin() + y * w);
+      std::copy_n(right.begin() + y * w, w - split, target.begin() + y * w + split);
+    }
+  }
+}
 
 void mission_canvas::reset(render_size size) {
   rendered = false;
@@ -64,10 +113,14 @@ void mission_canvas::composite(framebuffer const &native, cockpit_renderer const
   int const width = image.width(), height = image.height();
   // A heads-down panel can have no visible world at all.
   if(!rendered || ink.empty()) {
-    image.clear();
-    for(int y = 0; y < area.height; ++y) {
+    // Carry the outer trim of the heads-down console to the window edges.
+    for(int y = 0; y < height; ++y) {
+      auto row = pixels.subspan(size_t(y) * width, width);
+      int offset = std::clamp((y - area.y) * 480 / area.height, 0, 479) * 640;
+      std::fill_n(row.begin(), area.x, panel[offset]);
       for(int x = 0; x < area.width; ++x)
-        pixels[(y + area.y) * width + x + area.x] = panel[(y * 480 / area.height) * 640 + x * 640 / area.width];
+        row[area.x + x] = panel[offset + x * 640 / area.width];
+      std::fill(row.begin() + area.x + area.width, row.end(), panel[offset + 639]);
     }
     return;
   }
