@@ -1,4 +1,5 @@
 #pragma once
+#include <bit>
 #include <cstdint>
 #include <utility>
 #include "resources/model.h"
@@ -6,7 +7,9 @@
 namespace earthsiege2 {
 
 auto wrap_word(int64_t value)->int16_t;
-auto wrap_long(int64_t value)->int32_t;
+constexpr auto wrap_long(int64_t value)->int32_t {
+  return std::bit_cast<int32_t>(static_cast<uint32_t>(value));
+}
 auto fixed_multiply(int32_t a, int32_t b, unsigned int shift)->int32_t;
 auto integrate(int32_t rate, int32_t delta)->int16_t;
 auto countdown(int32_t value, int32_t delta)->int16_t;

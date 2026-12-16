@@ -35,6 +35,7 @@ private:
   // Optional cockpit coverage. Black HUD ink and transparent glass must
   // remain distinguishable even when they share a palette index.
   std::vector<uint8_t> painted;
+  void write_pitched_pixel(int64_t address, uint8_t colour);
 
 public:
   explicit framebuffer(int width = 640, int height = 480, int pitch = 0);
@@ -54,7 +55,15 @@ public:
   void clear(uint8_t colour = 0);
   void pixel(int x, int y, uint8_t colour);
   // Native span addressing can reach row padding beyond the visible canvas.
-  void linear_pixel(int x, int y, uint8_t colour);
+  void linear_pixel(int x, int y, uint8_t colour) {
+    auto const address = int64_t(y) * linear_pitch + x;
+    // The Redux world has no padding, glass mask or HUD coverage buffer.
+    if(linear_pitch == raster_width && write_mask.empty() && painted.empty()) {
+      if(address >= 0 && size_t(address) < raster.size()) raster[size_t(address)] = colour;
+      return;
+    }
+    write_pitched_pixel(address, colour);
+  }
   void fill(rectangle area, uint8_t colour);
   void image(bitmap const &source, int x, int y, bool transparent = false, bool flip = false);
   void text(font const &face, std::string_view value, int x, int baseline, int colour = -1);

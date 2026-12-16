@@ -27,6 +27,7 @@ auto terrain_commands(terrain_surface const &ground, terrain_view const &view, t
   auto const cells{terrain_cell_order(
       region.polygon, {view.position[0] >> ground.cell_shift, view.position[1] >> ground.cell_shift},
       heading > 8192 && heading < 24576)};
+  commands.reserve(2 * cells.size());
   auto const camera{inverse_transform(rotation_transform(view.angles))};
   auto const up{rotate_vector({0, 0, 65536}, camera)};
   std::array<vec3<int32_t>, 256> height_offsets;
@@ -156,9 +157,10 @@ void terrain_renderer::draw(framebuffer &target, std::span<terrain_command const
     if(command.fog_bias >= remap.size()) {
       throw std::runtime_error{"terrain fog slice outside remap"};
     }
-    std::vector<uint8_t> shades(command.points.size(), command.shade);
+    std::array<uint8_t, 4> shades;
+    shades.fill(command.shade);
     auto const vertices{
-        project_texture(command.points, command.uv, shades, projection, 1, command.perspective)};
+        project_texture(command.points, command.uv, std::span{shades}.first(command.points.size()), projection, 1, command.perspective)};
     texture_style const style{1, command.shade, false, command.quadratic};
     auto const ramp{remap.subspan(command.fog_bias)};
     if(command.perspective) {
