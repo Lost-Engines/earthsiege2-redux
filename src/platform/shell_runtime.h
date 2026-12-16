@@ -1,11 +1,13 @@
 #pragma once
 #include "resources/resource_store.h"
+#include "render/display_settings.h"
 namespace earthsiege2 {
 struct shell_run_options {
   std::filesystem::path data;
   std::filesystem::path saves;
   std::filesystem::path manual;
   std::filesystem::path screenshot;
+  display_settings graphics;
   unsigned scale{0};
   unsigned frames{0};
   bool skip_intro{false};

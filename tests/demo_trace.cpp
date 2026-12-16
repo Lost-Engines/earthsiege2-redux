@@ -26,7 +26,7 @@ namespace {
 using observer = std::function<void(fixture::mission_snapshot const &)>;
 void run(resource_store const &resources, replay_tape const &tape,
          game_options const &options, unsigned ticks,
-         std::filesystem::path const &prefs, observer const &observe, bool lunar = false) {
+         std::filesystem::path const &prefs, observer const &observe, bool lunar = false, bool redux = false) {
   auto start = prepare_demo(tape, options);
   demo_playback demo{tape};
   mission_probe probe;
@@ -49,8 +49,9 @@ void run(resource_store const &resources, replay_tape const &tape,
     probe.frame = [&](uint64_t tick, auto const &frame, auto const &palette){
       if(tick < 185 || tick > 205) return;
       int ink = 0;
+      int const margin = (frame.width() - 640) / 2;
       for(int y = 201; y < 218; ++y) {
-        for(int x = 206; x < 435; ++x) {
+        for(int x = 206 + margin; x < 435 + margin; ++x) {
           auto colour = palette.colours[frame.pixels()[y * frame.width() + x]];
           if((colour & 0xffffff) == 0xc00000) ++ink;
         }
@@ -58,14 +59,16 @@ void run(resource_store const &resources, replay_tape const &tape,
       if(ink > 80) message_seen = true;
     };
   }
-  window display{1};
+  std::optional<earthsiege2::display_settings> settings;
+  if(redux) settings.emplace().resolution = earthsiege2::render_size{854, 480};
+  window display{1, earthsiege2::headless_mode(), settings};
   play_mission(display, resources, start.script, start.squad.members,
                start.flags, ticks, {}, nullptr, start.options, prefs, {}, false,
                0, &demo, &probe);
   if(lunar && !message_seen) throw std::runtime_error{"missing DEMO3 jamming notice"};
 }
 void verify(resource_store const &resources,
-            std::filesystem::path const &path) {
+            std::filesystem::path const &path, bool redux) {
   auto data = read_file(path);
   binary_reader file{data, "original demo playback"};
   auto magic = file.take(8);
@@ -162,7 +165,7 @@ void verify(resource_store const &resources,
           }
           ++checked;
           ++snapshots;
-        }, tape_name == "tapes/demo3.tap");
+        }, tape_name == "tapes/demo3.tap", redux);
     if(checked != rows) {
       file.fail(name + " missing snapshots");
     }
@@ -177,15 +180,16 @@ void verify(resource_store const &resources,
 }
 } // anonymous namespace
 int main(int argc, char **argv) try {
-  if(argc != 3 && argc != 6) {
+  bool const redux = argc == 4 && std::string_view{argv[3]} == "--redux";
+  if(argc != 3 && argc != 6 && !redux) {
     throw std::runtime_error{"expected resources and fixture, or resources, "
                              "tape, live preferences, ticks, output"};
   }
   resource_store resources{argv[1]};
   // The original captures have no live joystick. Keep the exclusion across
   // joystick subsystem restarts between the separate demo cases.
-  if(argc == 3) {
-    verify(resources, argv[2]);
+  if(argc == 3 || redux) {
+    verify(resources, argv[2], redux);
     return EXIT_SUCCESS;
   }
   auto tape = read_replay(read_file(argv[2]));

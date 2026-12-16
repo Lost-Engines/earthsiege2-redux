@@ -49,7 +49,15 @@ auto run(int argc, char **argv)->int {
       }
       return argv[i];
     }};
-    if(argument == "--data") {
+    auto const option = argument.substr(0, argument.find('='));
+    auto value = [&]{return option == argument ? next() : argument.substr(option.size() + 1);};
+    if(option == "--resolution") {
+      options.graphics.resolution = display_settings::size(value());
+    } else if(option == "--lod-distance-multiplier") {
+      options.graphics.lod = display_settings::multiplier(option, value());
+    } else if(option == "--distance-cutoff-multiplier") {
+      options.graphics.cutoff = display_settings::multiplier(option, value());
+    } else if(argument == "--data") {
       data = next();
     } else if(argument == "--scale") {
       scale = number(next());
@@ -81,7 +89,9 @@ auto run(int argc, char **argv)->int {
       options.no_audio = true;
     } else if(argument == "--help") {
       std::cout
-          << "Earthsiege 2 C++\n  --data DIRECTORY  Original installation or VOL directory\n  --scale N      "
+          << "Earthsiege 2 Redux\n  --resolution WxH|window       Fixed 3D resolution or follow window (default)\n  "
+             "--lod-distance-multiplier N   Model detail range (default 10)\n  "
+             "--distance-cutoff-multiplier N  World visibility range (default 10)\n  --data DIRECTORY  Original installation or VOL directory\n  --scale N      "
              "   Integer window scale (default: fit desktop)\n  --frames N        Exit after N frames "
              "(automation)\n  --screenshot FILE Save the final canvas as a PPM\n  --script FILE     Inspect "
              "a compiled original mission (script.dat)\n  --squad FILE      Run with its player.mec squad\n  "
@@ -122,7 +132,7 @@ auto run(int argc, char **argv)->int {
       }
     }
     auto tape = read_replay(read_file(demo_path));
-    window display{scale};
+    window display{scale, headless_mode(), options.graphics};
     audio_output audio{!options.no_audio};
     if(options.saves.empty()) {
       options.saves = user_save_directory();
@@ -139,9 +149,10 @@ auto run(int argc, char **argv)->int {
     auto const script{read_mission_script(read_file(script_path))};
     auto const squad{squad_path.empty() ? squad_data{} : read_squad(read_file(squad_path))};
     if(preview || squad.members.empty()) {
-      preview_mission(resources, script, squad.members, scale, frames, screenshot);
+      window display{scale, headless_mode(), options.graphics};
+      preview_mission(display, resources, script, squad.members, frames, screenshot);
     } else {
-      window display{scale};
+      window display{scale, headless_mode(), options.graphics};
       std::array<int16_t, 1000> flags{};
       audio_output audio{!options.no_audio};
       if(options.saves.empty()) {

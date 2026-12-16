@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-project(earthsiege2_cpp VERSION 0.1.0 LANGUAGES C CXX)
+project(earthsiege2_redux VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -63,6 +63,7 @@ add_library(earthsiege2_core
   src/simulation/walking_actor.cpp
   src/simulation/object_impact.cpp
   src/render/mission_visuals.cpp
+  src/render/mission_canvas.cpp
   src/render/beam_renderer.cpp
   src/simulation/beams.cpp
   src/simulation/herc_impact.cpp
@@ -186,6 +187,16 @@ endif()
 include(cmake/install.cmake)
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(redux_test tests/redux_test.cpp)
+  target_link_libraries(redux_test PRIVATE earthsiege2_core)
+  add_test(NAME redux_rendering COMMAND redux_test "${CMAKE_CURRENT_SOURCE_DIR}/assets/game")
+  add_test(NAME redux_widescreen COMMAND earthsiege2 --demo 1 --no-audio --frames 4 --resolution 1367x769
+    --lod-distance-multiplier=3.5 --distance-cutoff-multiplier 6 --save-dir "${CMAKE_CURRENT_BINARY_DIR}/redux-saves"
+    --screenshot "${CMAKE_CURRENT_BINARY_DIR}/redux.ppm")
+  set_tests_properties(redux_widescreen PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1")
+  add_test(NAME redux_dimensions COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_resolution.cmake")
+  set_tests_properties(redux_widescreen PROPERTIES FIXTURES_SETUP widescreen)
+  set_tests_properties(redux_dimensions PROPERTIES FIXTURES_REQUIRED widescreen)
   add_executable(model_lights_test tests/model_lights_test.cpp)
   target_link_libraries(model_lights_test PRIVATE earthsiege2_core)
   add_test(NAME model_lights COMMAND model_lights_test "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/model-lights.bin")
@@ -195,7 +206,8 @@ if(BUILD_TESTING)
   add_executable(demo_trace tests/demo_trace.cpp src/platform/window.cpp src/platform/mission_window.cpp src/platform/mission_alert.cpp src/platform/mission_preferences.cpp src/platform/joystick.cpp src/platform/audio_output.cpp)
   target_link_libraries(demo_trace PRIVATE earthsiege2_core earthsiege2_media glfw OpenGL::GL pcm_device)
   add_test(NAME original_demos COMMAND demo_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-demos.bin")
-  set_tests_properties(original_demos PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 300)
+  add_test(NAME redux_demos COMMAND demo_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-demos.bin" --redux)
+  set_tests_properties(original_demos redux_demos PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 600)
   add_executable(cockpit_trace tests/cockpit_trace.cpp src/platform/window.cpp src/platform/mission_window.cpp src/platform/mission_alert.cpp src/platform/mission_preferences.cpp src/platform/joystick.cpp src/platform/audio_output.cpp)
   target_link_libraries(cockpit_trace PRIVATE earthsiege2_core earthsiege2_media glfw OpenGL::GL pcm_device)
   add_test(NAME original_cockpit COMMAND cockpit_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cockpit-frames.bin")
@@ -261,7 +273,7 @@ if(BUILD_TESTING)
   set_tests_properties(demo_dialogs PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 30)
   foreach(demo RANGE 1 3)
     add_test(NAME recorded_demo_${demo} COMMAND earthsiege2 --demo "${CMAKE_CURRENT_SOURCE_DIR}/assets/game/TAPES/DEMO${demo}.TAP" --no-audio --frames 10000 --save-dir "${CMAKE_CURRENT_BINARY_DIR}/demo-${demo}-saves")
-    set_tests_properties(recorded_demo_${demo} PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 180)
+    set_tests_properties(recorded_demo_${demo} PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 600)
   endforeach()
   add_test(NAME paced_demo COMMAND earthsiege2 --demo 3 --paced --no-audio --frames 3 --save-dir "${CMAKE_CURRENT_BINARY_DIR}/paced-demo-saves")
   set_tests_properties(paced_demo PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 30)

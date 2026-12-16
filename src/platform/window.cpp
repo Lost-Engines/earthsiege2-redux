@@ -52,7 +52,22 @@ auto window::self(GLFWwindow *handle)->window & {
   return *static_cast<window *>(glfwGetWindowUserPointer(handle));
 }
 
-window::window(unsigned int scale, bool headless) {
+auto window::render_dimensions() const->render_size {
+  if(graphics && graphics->resolution) return *graphics->resolution;
+  int width = 640, height = 480;
+  if(handle && graphics) glfwGetFramebufferSize(handle.get(), &width, &height);
+  if(width <= 0 || height <= 0) return {640, 480};
+  double scale = std::min(1., 8192. / std::max(width, height));
+  return {std::max(1, int(width * scale)), std::max(1, int(height * scale))};
+}
+
+auto window::input_viewport(int width, int height) const->viewport {
+  auto area = viewport::fit(width, height, pixel_width, pixel_height, !graphics);
+  return graphics ? area.controls() : area;
+}
+
+window::window(unsigned int scale, bool headless, std::optional<display_settings> settings)
+    : graphics{settings} {
   if(headless) return;
   context = std::make_unique<glfw_context>();
   bool const automatic{scale == 0};
@@ -63,7 +78,7 @@ window::window(unsigned int scale, bool headless) {
   glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
   glfwWindowHint(GLFW_MAXIMIZED, compositor ? GLFW_TRUE : GLFW_FALSE);
   scale = std::clamp(scale ? scale : 1u, 1u, 16u);
-  handle.reset(glfwCreateWindow(static_cast<int>(640 * scale), static_cast<int>(480 * scale), "Earthsiege 2 C++", nullptr, nullptr));
+  handle.reset(glfwCreateWindow(static_cast<int>(640 * scale), static_cast<int>(480 * scale), "Earthsiege 2 Redux", nullptr, nullptr));
   if(!handle) throw std::runtime_error{"cannot create the Earthsiege 2 window"};
   glfwSetWindowSizeLimits(handle.get(), 640, 480, GLFW_DONT_CARE, GLFW_DONT_CARE);
   if(automatic && !compositor) {
@@ -79,9 +94,11 @@ window::window(unsigned int scale, bool headless) {
       glfwGetMonitorWorkarea(monitor, &x, &y, &width, &height);
       glfwGetWindowFrameSize(handle.get(), &left, &top, &right, &bottom);
       int const fit{std::max(1, std::min((width - left - right) / 640, (height - top - bottom) / 480))};
-      glfwSetWindowSize(handle.get(), 640 * fit, 480 * fit);
-      glfwSetWindowPos(handle.get(), x + left + (width - left - right - 640 * fit) / 2,
-                       y + top + (height - top - bottom - 480 * fit) / 2);
+      int w = graphics ? std::max(640, width - left - right) : 640 * fit;
+      int h = graphics ? std::max(480, height - top - bottom) : 480 * fit;
+      glfwSetWindowSize(handle.get(), w, h);
+      glfwSetWindowPos(handle.get(), x + left + (width - left - right - w) / 2,
+                       y + top + (height - top - bottom - h) / 2);
     }
   }
   glfwShowWindow(handle.get());
@@ -93,7 +110,7 @@ window::window(unsigned int scale, bool headless) {
     double const deadline{glfwGetTime() + 1};
     while(glfwGetWindowAttrib(handle.get(), GLFW_MAXIMIZED) && glfwGetTime() < deadline) glfwWaitEventsTimeout(.01);
     int const fit{std::max(1, std::min(width / 640, height / 480))};
-    glfwSetWindowSize(handle.get(), 640 * fit, 480 * fit);
+    glfwSetWindowSize(handle.get(), graphics ? width : 640 * fit, graphics ? height : 480 * fit);
   }
   glfwMakeContextCurrent(handle.get());
   glfwSwapInterval(1);
@@ -203,7 +220,7 @@ void window::draw_rgba(std::span<uint32_t const> pixels, int width, int height) 
   glViewport(0, 0, buffer_width, buffer_height);
   glClearColor(0, 0, 0, 1);
   glClear(GL_COLOR_BUFFER_BIT);
-  auto const area{viewport::fit(buffer_width, buffer_height, width, height)};
+  auto const area{viewport::fit(buffer_width, buffer_height, width, height, !graphics)};
   glViewport(area.x, buffer_height - area.y - area.height, area.width, area.height);
   glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, texture_pixels.data());
   glBegin(GL_TRIANGLE_STRIP);
@@ -252,7 +269,7 @@ auto window::logical_position(double x, double y) const->std::array<int, 2> {
   int bh{0};
   glfwGetWindowSize(handle.get(), &width, &height);
   glfwGetFramebufferSize(handle.get(), &bw, &bh);
-  return viewport::fit(bw, bh, pixel_width, pixel_height).logical(x, y, width, height, bw, bh);
+  return input_viewport(bw, bh).logical(x, y, width, height, bw, bh);
 }
 void window::cursor_moved(double x, double y) {
   auto const position{logical_position(x, y)};
@@ -268,7 +285,7 @@ void window::cursor_moved(double x, double y) {
   int bh{0};
   glfwGetWindowSize(handle.get(), &width, &height);
   glfwGetFramebufferSize(handle.get(), &bw, &bh);
-  auto const delta{viewport::fit(bw, bh, pixel_width, pixel_height).relative(dx, dy, width, height, bw, bh)};
+  auto const delta{input_viewport(bw, bh).relative(dx, dy, width, height, bw, bh)};
   dx = delta[0] + motion_remainder[0];
   dy = delta[1] + motion_remainder[1];
   int const ix{static_cast<int>(std::trunc(dx))};
@@ -334,7 +351,7 @@ void window::move_pointer(int x, int y) {
   int bh{0};
   glfwGetWindowSize(handle.get(), &width, &height);
   glfwGetFramebufferSize(handle.get(), &bw, &bh);
-  auto const position{viewport::fit(bw, bh, pixel_width, pixel_height).cursor(x, y, width, height, bw, bh)};
+  auto const position{input_viewport(bw, bh).cursor(x, y, width, height, bw, bh)};
   if(glfwGetPlatform() != GLFW_PLATFORM_WAYLAND && active) {
     glfwSetCursorPos(handle.get(), position[0], position[1]);
     // X11 can coalesce the warp notification with the next physical move.

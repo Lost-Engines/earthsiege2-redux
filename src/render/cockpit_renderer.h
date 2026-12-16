@@ -34,6 +34,7 @@ class cockpit_renderer {
 
 public:
   cockpit_renderer(resource_store const &resources, int scheme);
+  auto canopy(int view) const->bitmap const & {return canopies.at(view == 3 ? 2 : view);}
   auto layout() const->cockpit_layout const& {
     return layout_;
   }

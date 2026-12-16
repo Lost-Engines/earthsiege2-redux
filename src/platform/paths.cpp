@@ -64,7 +64,7 @@ auto user_save_directory()->std::filesystem::path {
 #endif // __APPLE__
 #endif // _WIN32
   if(base.empty()) throw std::runtime_error{"cannot locate user data directory; use --save-dir"};
-  auto const result{base / "lost-engines/earthsiege2"};
+  auto const result{base / "lost-engines/earthsiege2-redux"};
   std::filesystem::create_directories(result);
   return result;
 }

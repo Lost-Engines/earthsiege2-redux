@@ -35,13 +35,19 @@ auto media_file(std::filesystem::path root, std::string const &name)->std::files
   }
   return {};
 }
-void save_rgb(std::filesystem::path const &path, std::span<uint32_t const> pixels) {
+void save_rgb(std::filesystem::path const &path, std::span<uint32_t const> pixels, render_size size) {
   std::ofstream out{path, std::ios::binary};
-  out << "P6\n640 480\n255\n";
-  for(auto pixel : pixels) {
-    out.put(char(pixel >> 16));
-    out.put(char(pixel >> 8));
-    out.put(char(pixel));
+  out << "P6\n" << size.width << ' ' << size.height << "\n255\n";
+  auto const area = viewport::fit(size.width, size.height, 640, 480, false);
+  for(int y = 0; y < size.height; ++y) {
+    for(int x = 0; x < size.width; ++x) {
+      int px = x - area.x, py = y - area.y;
+      auto pixel = px >= 0 && py >= 0 && px < area.width && py < area.height
+          ? pixels[(py * 480 / area.height) * 640 + px * 640 / area.width] : 0;
+      out.put(char(pixel >> 16));
+      out.put(char(pixel >> 8));
+      out.put(char(pixel));
+    }
   }
   if(!out) {
     throw std::runtime_error{"cannot write " + path.string()};
@@ -49,7 +55,7 @@ void save_rgb(std::filesystem::path const &path, std::span<uint32_t const> pixel
 }
 } // anonymous namespace
 void run_shell(resource_store const &resources, shell_run_options options) {
-  window display{options.scale};
+  window display{options.scale, headless_mode(), options.graphics};
   if(options.saves.empty()) {
     options.saves = user_save_directory();
   }
@@ -360,7 +366,7 @@ void run_shell(resource_store const &resources, shell_run_options options) {
               queue.push_back(request);
             }
           }
-          display.title("Earthsiege 2 C++");
+          display.title("Earthsiege 2 Redux");
           ui.move(-1, -1);
           background();
           break;
@@ -392,7 +398,7 @@ void run_shell(resource_store const &resources, shell_run_options options) {
                        start.options, options.saves / "prefs.cfg", {}, options.developer,
                        simulator_launches++, &demo);
           ui.reload_options();
-          display.title("Earthsiege 2 C++");
+          display.title("Earthsiege 2 Redux");
           ui.move(-1, -1);
           background();
           break;
@@ -410,7 +416,7 @@ void run_shell(resource_store const &resources, shell_run_options options) {
   }
   ui.persist();
   if(!options.screenshot.empty()) {
-    save_rgb(options.screenshot, canvas);
+    save_rgb(options.screenshot, canvas, display.render_dimensions());
   }
 }
 } // namespace earthsiege2

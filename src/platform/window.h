@@ -9,6 +9,8 @@
 #include <vector>
 #include <GLFW/glfw3.h>
 #include "host.h"
+#include "viewport.h"
+#include "render/display_settings.h"
 #include "render/framebuffer.h"
 namespace earthsiege2 {
 enum class event_type {
@@ -47,6 +49,8 @@ private:
   std::unique_ptr<glfw_context> context;
   std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> handle{nullptr, glfwDestroyWindow};
   unsigned int texture{0};
+  std::optional<display_settings> graphics;
+  auto input_viewport(int width, int height) const->viewport;
   int pixel_width{640};
   int pixel_height{480};
   int texture_width{0};
@@ -76,7 +80,10 @@ private:
   void mouse_button(int button, int action, int modifiers);
 
 public:
-  explicit window(unsigned int scale = 0, bool headless = headless_mode());
+  explicit window(unsigned int scale = 0, bool headless = headless_mode(),
+                  std::optional<display_settings> settings = {});
+  auto settings() const->std::optional<display_settings> const & {return graphics;}
+  auto render_dimensions() const->render_size;
   ~window();
   window(window const &) = delete;
   auto operator=(window const &)->window & = delete;
