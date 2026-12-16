@@ -1,4 +1,5 @@
 #include "mission_alert.h"
+#include "render/mission_canvas.h"
 namespace earthsiege2 {
 auto show_mission_alert(window &display, alert_art const &art, framebuffer const &background,
                         palette const &colours, int status, bool &closed,
@@ -13,6 +14,7 @@ auto show_mission_alert(window &display, alert_art const &art, framebuffer const
   }};
   focus();
   int down{-1};
+  framebuffer layer;
   demo_mouse_scope mouse{demo, [&](recorded_mouse const &e){
     display.move_pointer(e.position[0], e.position[1]);
     if(e.down & 1) {
@@ -104,9 +106,11 @@ auto show_mission_alert(window &display, alert_art const &art, framebuffer const
       }
     }
     state.present(uint32_t(ticks() >> 4));
-    auto frame = background;
+    layer.begin_overlay();
     auto p = display.pointer_position();
-    art.paint(frame, state, text, down >= 0 && art.hit(state, p[0], p[1]) == down ? down : -1);
+    art.paint(layer, state, text, down >= 0 && art.hit(state, p[0], p[1]) == down ? down : -1);
+    auto frame = background;
+    overlay_panel(frame, layer);
     display.present(frame, colours);
     if(!state.close && !demo) {
       sleep_ms(8);

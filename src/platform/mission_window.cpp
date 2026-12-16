@@ -627,8 +627,10 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     auto text = status < 0 ? std::optional{mission_objective_lines(script, mission_text)}
                 : status == 5 ? outstanding_objective_lines(script, mission_text, world.rules().outstanding())
                               : std::nullopt;
+    if(display.settings()) canvas.composite(frame, cockpit);
+    auto const &background = display.settings() ? canvas.surface() : frame;
     int answer = show_mission_alert(
-        display, panel, frame, colours, status, result.closed, text, [&]{return read_input(false, false);},
+        display, panel, background, colours, status, result.closed, text, [&]{return read_input(false, false);},
         [&](int i){live_input.latch(i);}, demo);
     return answer;
   }};
@@ -638,6 +640,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       static_cast<void>(read_input(false, false));
     }
     auto camera = external_camera.preferences_camera();
+    mission_canvas preview;
     show_mission_preferences(
         display, resources, options, write_preferences, razor, audio && audio->enabled(), have_voice,
         [&](framebuffer &target, palette &p){
@@ -648,8 +651,15 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
           outside.angles = camera.angles;
           outside.bounds = {0, 0, 639, 299};
           outside.projection = {9, 256, 256, {320, 100}};
-          target.clear(uint8_t(outside_colour));
-          visuals.draw(target, renderer, scene, world, outside);
+          if(auto const &settings = display.settings()) {
+            auto high = preview.begin(outside, display.render_dimensions(), *settings);
+            preview.surface().clear(uint8_t(outside_colour));
+            visuals.draw(preview.surface(), renderer, scene, world, high);
+            std::swap(target, preview.surface());
+          } else {
+            target.clear(uint8_t(outside_colour));
+            visuals.draw(target, renderer, scene, world, outside);
+          }
           p = renderer.colours();
         },
         apply_preferences, result.closed, joystick.capabilities(), [&]{return read_input(false, false);},
@@ -1390,29 +1400,22 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       int dy = (dest[1] - origin[1]) * 2;
       int travel = std::abs(dx ? dx : dy);
       int step = dx ? 20 : 10;
-      framebuffer slide;
-      // Only message lifecycle updates are gated during the pending transition.
-      // The slide redraws an existing caption at a fixed screen position.
+      if(display.settings()) canvas.composite(frame_without_caption, cockpit);
+      auto const &target = display.settings() ? canvas.surface() : frame_without_caption;
+      // A resize can arrive between the two snapshots. In that case present
+      // the destination immediately and avoid sliding misaligned images.
       radio.transition = false;
-      for(int moved = step; moved < travel + step; moved += step) {
-        int ox = dx ? (dx > 0 ? moved : -moved) : 0;
-        int oy = dy ? (dy > 0 ? moved : -moved) : 0;
-        for(int y{0}; y < 480; ++y) {
-          for(int x{0}; x < 640; ++x) {
-            int sx = x + ox;
-            int sy = y + oy;
-            int tx = sx - dx;
-            int ty = sy - dy;
-            bool source = sx >= 0 && sx < 640 && sy >= 0 && sy < 480,
-                 target = tx >= 0 && tx < 640 && ty >= 0 && ty < 480;
-            slide.pixels()[size_t(y) * 640 + x] = target && (!source || view_destination == 0)
-                                                      ? frame.pixels()[size_t(ty) * 640 + tx]
-                                                  : source ? transition_source.pixels()[size_t(sy) * 640 + sx]
-                                                           : 0;
-          }
+      if(target.width() == transition_source.width() && target.height() == transition_source.height()) {
+        framebuffer slide{target.width(), target.height()};
+        framebuffer caption;
+        caption.begin_overlay();
+        radio.draw_caption(caption, cockpit.layout());
+        bool visible = std::ranges::find(caption.coverage(), 1) != caption.coverage().end();
+        for(int moved = step; moved < travel; moved += step) {
+          slide_cockpit(slide, transition_source, target, dx, dy, moved);
+          if(visible) overlay_panel(slide, caption);
+          display.present(slide, colours);
         }
-        radio.draw_caption(slide, cockpit.layout());
-        display.present(slide, colours);
       }
       cockpit_view = view_destination;
       view_destination = -1;
@@ -1421,6 +1424,11 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       motion.finish_slide();
       radio.transition = false;
       radio.draw_caption(frame, cockpit.layout());
+    }
+    if(!view_cooldown && view_command >= 0 && view_command != 2 && view_command != 3) {
+      // Keep radio text stationary while the view moves below it.
+      if(display.settings()) canvas.composite(frame_without_caption, cockpit);
+      transition_source = display.settings() ? canvas.surface() : frame_without_caption;
     }
     if(display.settings()) canvas.composite(frame, cockpit);
     auto const &presented = display.settings() ? canvas.surface() : frame;
@@ -1437,7 +1445,6 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     if(view_cooldown) {
       --view_cooldown;
     } else if(view_command >= 0) {
-      transition_source = frame_without_caption;
       if(view_command == 2) {
         view_destination = 4;
       } else if(view_command == 3) {

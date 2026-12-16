@@ -1,4 +1,5 @@
 #include "mission_preferences.h"
+#include "render/mission_canvas.h"
 namespace earthsiege2 {
 void show_mission_preferences(window &display, resource_store const &resources, game_options &options,
                               std::filesystem::path const &file, bool razor, bool sound, bool voice,
@@ -9,8 +10,13 @@ void show_mission_preferences(window &display, resource_store const &resources, 
                               std::function<void(int)> const &latch, demo_playback *demo) {
   preferences_art art{resources};
   preference_panel_state prefs{options, sound, voice};
-  framebuffer frame;
+  framebuffer frame, preview;
   palette colours;
+  auto present = [&]{
+    auto combined = preview;
+    overlay_panel(combined, frame);
+    display.present(combined, colours);
+  };
   auto original_pointer = display.pointer_position();
   auto focus{[&](int row, bool controls){
     auto r = controls ? art.control_button(row) : art.preference_button(row);
@@ -148,7 +154,8 @@ void show_mission_preferences(window &display, resource_store const &resources, 
     if(closed || prefs.done) {
       break;
     }
-    background(frame, colours);
+    background(preview, colours);
+    frame.begin_overlay();
     auto p = display.pointer_position();
     art.paint(frame, options, prefs, art.hit(p[0], p[1], false) == down ? down : -1);
     if(prefs.controls_requested) {
@@ -171,7 +178,7 @@ void show_mission_preferences(window &display, resource_store const &resources, 
         frame = frozen;
         auto p = display.pointer_position();
         art.paint(frame, options, controls, art.hit(p[0], p[1], true) == child_down ? child_down : -1);
-        display.present(frame, colours);
+        present();
         if(!demo) {
           sleep_ms(8);
         }
@@ -185,7 +192,7 @@ void show_mission_preferences(window &display, resource_store const &resources, 
       focus(10, false);
       down = -1;
     } else {
-      display.present(frame, colours);
+      present();
     }
     if(!demo) {
       sleep_ms(8);
