@@ -14,13 +14,13 @@ namespace {
 
 struct plane {
   vec3<int32_t> normal{};
-  int32_t distance{0};
+  int64_t distance{0};
 };
 
-auto dot(vec3<int32_t> const &a, vec3<int32_t> const &b)->int32_t {
+auto dot(vec3<int32_t> const &a, vec3<int32_t> const &b)->int64_t {
   int64_t sum{0};
   for(size_t i{0}; i < 3; ++i) sum += static_cast<int64_t>(a[i]) * b[i];
-  return wrap_long(sum);
+  return sum;
 }
 
 auto subtract(vec3<int32_t> const &a, vec3<int32_t> const &b)->vec3<int32_t> {
@@ -54,12 +54,12 @@ auto through(vec3<int32_t> const &point, vec3<int32_t> normal)->plane {
   auto const length{exact ? static_cast<int32_t>(integer_root(static_cast<uint32_t>(dot(normal, normal)))) : fast_distance(normal)};
   if(!length) throw std::invalid_argument{"zero frustum plane normal"};
   for(auto &v : normal) v = wrap_long(static_cast<int64_t>(v) * 2048 / length);
-  return {normal, wrap_long(-static_cast<int64_t>(dot(point, normal)))};
+  return {normal, -dot(point, normal)};
 }
 
 auto classify(plane const &p, vec3<int32_t> const &point)->int {
   auto const value{dot(p.normal, point)};
-  auto const boundary{wrap_long(-static_cast<int64_t>(p.distance))};
+  auto const boundary{-p.distance};
   return value > boundary ? 1 : value < boundary ? -1 : 0;
 }
 
@@ -67,7 +67,7 @@ auto crossing(plane const &p, vec3<int32_t> const &from, vec3<int32_t> const &to
   auto const run{subtract(to, from)};
   auto const denominator{dot(p.normal, run)};
   if(!denominator) return {};
-  auto const numerator{wrap_long(-static_cast<int64_t>(dot(p.normal, from)) - p.distance)};
+  auto const numerator{-dot(p.normal, from) - p.distance};
   if(denominator < 0 ? numerator > 0 || numerator < denominator : numerator < 0 || numerator > denominator) return {};
   vec3<int32_t> result;
   for(size_t i{0}; i < 3; ++i) result[i] = wrap_long(static_cast<int64_t>(run[i]) * numerator / denominator + from[i]);
@@ -169,10 +169,14 @@ auto spans(std::vector<vec2<int32_t>> polygon)->polygon_edges {
 
 void terrain_region::update(unsigned int columns, unsigned int rows, unsigned int cell_shift, int32_t highest,
                             vec3<int32_t> const &position, vec3<int16_t> const &angles,
-                            camera_projection const &projection, rectangle bounds, unsigned int detail) {
+                            camera_projection const &projection, rectangle bounds, unsigned int detail, double cutoff) {
   if(columns < 2 || rows < 2 || cell_shift < 1 || cell_shift > 20 || detail > 2 || projection.perspective_shift > 20) throw std::invalid_argument{"invalid terrain view"};
   radius = std::array<int32_t, 3>{6, 10, 14}[detail];
   if(cell_shift > 14) radius >>= cell_shift - 14;
+  // A 32-bit plane distance wraps beyond about 64 cells. Carry dot products
+  // through clipping at 64 bits and stop growing the region past the map.
+  int const limit = std::min<int>(2 * std::max(columns, rows), 1 << (26 - cell_shift));
+  if(cutoff != 1) radius = int(std::clamp(radius * cutoff + 0.5, 1., double(limit)));
   int const far{radius << cell_shift};
   int const margin{(1 << cell_shift) + (1 << (cell_shift - 1))};
   auto const rotation{rotation_transform(angles)};
@@ -187,10 +191,15 @@ void terrain_region::update(unsigned int columns, unsigned int rows, unsigned in
   int const x1{std::min(position[0] + far, static_cast<int>(columns - 2) << cell_shift)};
   int const y1{std::min(position[1] + far, static_cast<int>(rows - 2) << cell_shift)};
   visible = false;
+  if(cutoff != 1 || projection.focal_pixels) polygon.clear();
   if(x1 < x0 || y1 < y0 || !far) return;
   std::vector<vec3<int32_t>> points{{x0, y0, 0}, {x0, y1, 0}, {x1, y1, 0}, {x1, y0, 0}};
   auto const rotate{[&](vec3<int32_t> v){return rotate_vector(v, rotation);}};
-  auto const scaled{[&](int value){return wrap_long(static_cast<int64_t>(value) * far) >> projection.perspective_shift;}};
+  auto const scaled{[&](int value){
+    int64_t product = int64_t(value) * far;
+    return projection.focal_pixels ? int(std::clamp<int64_t>(product / projection.focal_pixels, -(1 << 28), 1 << 28))
+                                   : int(product >> projection.perspective_shift);
+  }};
   auto const ahead{rotate({0, far, 0})};
   auto const above{rotate({0, 0, margin})};
   auto const beside{rotate({margin, 0, 0})};
@@ -207,7 +216,7 @@ void terrain_region::update(unsigned int columns, unsigned int rows, unsigned in
   for(size_t index : {4, 5, 2, 3, 1, 0}) {
     auto p{planes[index]};
     bool const vertical{p.normal[2] == 0 && (p.normal[0] || p.normal[1])};
-    if(!vertical && p.normal[2] > 0) p.distance = wrap_long(static_cast<int64_t>(p.distance) + static_cast<int64_t>(highest) * p.normal[2]);
+    if(!vertical && p.normal[2] > 0) p.distance += int64_t(highest) * p.normal[2];
     points = keep_front(p, points);
   }
   visible = !points.empty();

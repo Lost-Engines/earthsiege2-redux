@@ -35,7 +35,8 @@ auto beam_ribbon(vec3<int32_t> a, vec3<int32_t> b, int16_t width, camera_project
   auto offset{[&](vec3<int32_t> const &v){
     auto shift = view.perspective_shift ? view.perspective_shift : 8;
     auto depth = view.perspective_shift ? v[1] : view.orthographic_divisor;
-    auto radius = std::max(2, wrap_long(int64_t(width) * (int64_t(1) << (shift & 31))) / depth);
+    auto radius = view.focal_pixels ? std::max(1, int(int64_t(width) * view.focal_pixels / depth))
+                                    : std::max(2, wrap_long(int64_t(width) * (int64_t(1) << (shift & 31))) / depth);
     return vec2<int32_t>{wrap_long(int64_t(dx) * radius + 1024) >> 11,
                          wrap_long(int64_t(dy) * radius + 1024) >> 11};
   }};

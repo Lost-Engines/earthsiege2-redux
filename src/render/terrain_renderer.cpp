@@ -82,7 +82,7 @@ auto terrain_commands(terrain_surface const &ground, terrain_view const &view, t
       int64_t const dot{static_cast<int64_t>(normal[0]) * (view.position[0] - wx) +
                         static_cast<int64_t>(normal[1]) * (view.position[1] - wy) +
                         static_cast<int64_t>(normal[2]) * (view.position[2] - wz)};
-      return wrap_long(dot) > 0;
+      return view.cutoff_multiplier > 1 ? dot > 0 : wrap_long(dot) > 0;
     }};
     auto const emit{[&](std::initializer_list<size_t> ring, uint8_t shade){
       terrain_command command;
@@ -144,7 +144,7 @@ void terrain_renderer::draw(framebuffer &target, std::span<terrain_command const
                             texture_workspace *shared_workspace) {
   auto &state{shared_workspace ? *shared_workspace : workspace};
   texture_view const projection{view.projection.perspective_shift, view.projection.near_distance,
-                                view.projection.centre, view.bounds};
+                                view.projection.centre, view.bounds, view.projection.focal_pixels};
   for(auto const &command : commands) {
     if(command.texture >= pages.size()) {
       throw std::runtime_error{"terrain texture outside bank"};

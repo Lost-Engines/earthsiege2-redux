@@ -1,5 +1,6 @@
 #include "environment.h"
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include "render/polygon_raster.h"
 #include "simulation/fixed_math.h"
@@ -13,6 +14,30 @@ void draw_sky(framebuffer &target, world_settings const &world, sky_view const &
   auto const pitch{wrap_word(-static_cast<int>(view.pitch))};
   int const sine{model_cosine(view.roll - 16384)};
   int const cosine{model_cosine(view.roll)};
+  if(view.focal_pixels) {
+    // Sample the original indexed sky bands in camera space. A rolled
+    // horizon can cross either edge of an arbitrarily wide viewport.
+    auto const denominator = model_cosine(pitch);
+    double const scale = double(view.focal_pixels) / (1 << view.projection_shift);
+    double const horizon = double(model_cosine(pitch - 16384)) * view.focal_pixels /
+                           (denominator ? denominator : 1);
+    int const step = std::max(1, int(sky[2]));
+    for(int row = view.bounds.top; row <= view.bounds.bottom; ++row) {
+      auto index = [&](int col){
+        double const dy = (view.centre[1] - row) / scale + sky[7] + (sky[7] >> 1);
+        double const dx = (col - view.centre[0]) / scale;
+        double const above = (dy * cosine - dx * sine) / 16384. - horizon / scale;
+        int band = std::clamp(int(std::floor((above - (sky[0] >> 1)) / step)) + 1, 0, int(sky[3]) - 1);
+        return uint8_t(sky[1] + sky[3] - 1 - band);
+      };
+      if(!sine) {
+        target.fill({view.bounds.left, row, view.bounds.right, row}, index(0));
+      } else {
+        for(int col = view.bounds.left; col <= view.bounds.right; ++col) target.pixel(col, row, index(col));
+      }
+    }
+    return;
+  }
   int const x{cosine >> (6 - view.scale)};
   int const y{sine >> (6 - view.scale)};
   int const denominator{model_cosine(pitch) ? model_cosine(pitch) : 1};

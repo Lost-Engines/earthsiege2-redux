@@ -53,7 +53,7 @@ auto terrain_face_visible(terrain const &ground, vec3<int32_t> const &position, 
   auto const delta{difference(camera, position)};
   int64_t dot{0};
   for(size_t i{0}; i < 3; ++i) dot += static_cast<int64_t>(normal[i]) * delta[i];
-  return wrap_long(dot) > 0;
+  return dot > 0;
 }
 
 auto scene_distance_limit(scene_object const &object, int32_t visibility)->int32_t {
@@ -81,7 +81,7 @@ auto submit_scene(scene_order_view const &view, std::span<scene_object const> ob
     if(pool == 1) result.outside.clear();
     for(auto const &o : objects) {
       if(o.pool != pool) continue;
-      if(!pool && fast_distance(difference(o.position, view.camera)) >= 30000) continue;
+      if(!pool && fast_distance(difference(o.position, view.camera)) >= 30000 * view.cutoff_multiplier) continue;
       if(pool >= 1 && pool <= 3 && o.waiting) continue;
       if(pool == 5 && o.hidden) continue;
       draw_cell cell;

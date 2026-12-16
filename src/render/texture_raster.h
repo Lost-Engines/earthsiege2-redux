@@ -21,6 +21,7 @@ struct texture_view {
   int32_t near_distance{256};
   vec2<int32_t> centre{160, 120};
   rectangle bounds{0, 0, 319, 239};
+  int focal_pixels{0};
 };
 
 struct texture_style {

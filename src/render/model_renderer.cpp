@@ -103,7 +103,7 @@ class drawing {
     auto const &centre{mesh.points.at(polygon.centre)};
     int64_t facing{0};
     for(size_t i{0}; i < 3; ++i) facing += static_cast<int64_t>(normal[i]) * wrap_long(static_cast<int64_t>(part.eye[i]) - centre[i]);
-    bool back{view.projection.perspective_shift ? wrap_long(facing) <= 0 : rotate_vector(vector_cast<int32_t>(normal), part.camera)[1] >= 0};
+    bool back{view.projection.perspective_shift ? (view.projection.focal_pixels ? facing : wrap_long(facing)) <= 0 : rotate_vector(vector_cast<int32_t>(normal), part.camera)[1] >= 0};
     bool const textured{polygon.kind == model_kind::textured_polygon};
     if(textured && packed(material.front_fill) == 0xffffffffU) back = true;
     auto const fill{packed(back ? material.back_fill : material.front_fill)};
@@ -132,7 +132,7 @@ class drawing {
       std::array<uint8_t, 4> shades{intensity, static_cast<uint8_t>(std::min(255, intensity + (intensity >> 1))), intensity, static_cast<uint8_t>(intensity >> 1)};
       int const mode{textures->descriptors.empty() || view.fullbright_textures ? 0 : view.texture_mode};
       if(mode != 2) shades.fill(intensity);
-      texture_view const projection{view.projection.perspective_shift, view.projection.near_distance, view.projection.centre, view.bounds};
+      texture_view const projection{view.projection.perspective_shift, view.projection.near_distance, view.projection.centre, view.bounds, view.projection.focal_pixels};
       auto const vertices{project_texture(points, std::span{uv}.first(points.size()), std::span{shades}.first(points.size()), projection, mode, view.perspective_textures)};
       texture_style const style{
         .mode{mode},
@@ -187,12 +187,17 @@ class drawing {
     if(centre[1] <= view.projection.near_distance) return;
     auto const project{[&](vec3<int32_t> p){
       if(!p[1]) p[1] = 1;
+      if(view.projection.focal_pixels) {
+        int64_t const focal = view.projection.focal_pixels;
+        return vec2<int32_t>{int(p[0] * focal / p[1]), int(p[2] * focal / p[1])};
+      }
       auto const factor{int64_t{1} << view.projection.perspective_shift};
       return vec2<int32_t>{wrap_long(p[0] * factor) / p[1], wrap_long(p[2] * factor) / p[1]};
     }};
     auto const xy{project(centre)};
-    if(std::abs(static_cast<int64_t>(xy[0])) > 1000 || std::abs(static_cast<int64_t>(xy[1])) > 1000) return;
-    int32_t const scale{wrap_long(static_cast<int64_t>(header.radius) * 4 * (int64_t{1} << view.projection.perspective_shift)) / centre[1]};
+    int const limit = view.projection.focal_pixels ? 4 * std::max(target.width(), target.height()) : 1000;
+    if(std::abs(int64_t(xy[0])) > limit || std::abs(int64_t(xy[1])) > limit) return;
+    int32_t const scale{view.projection.focal_pixels ? int(int64_t(header.radius) * 4 * view.projection.focal_pixels / centre[1]) : wrap_long(static_cast<int64_t>(header.radius) * 4 * (int64_t{1} << view.projection.perspective_shift)) / centre[1]};
     vec2<int32_t> const anchor{view.projection.centre[0] + xy[0], view.projection.centre[1] - xy[1]};
     auto const a{transform_point({0, 0, 0}, part.camera)};
     auto const b{transform_point({0, 0, 2048}, part.camera)};
@@ -211,8 +216,8 @@ class drawing {
     int32_t const width{static_cast<int32_t>(image.width)};
     int32_t const height{static_cast<int32_t>(image.height)};
     auto const adjusted{width + wrap_long(static_cast<int64_t>(height - width) * length) / 2048};
-    auto const ox{fixed_multiply(wrap_word(scale), source.offset[0], 8)};
-    auto const oy{fixed_multiply(wrap_word(scale), (static_cast<uint8_t>(source.offset[1]) * adjusted / height) & 255, 8)};
+    auto const ox{fixed_multiply(view.projection.focal_pixels ? scale : wrap_word(scale), source.offset[0], 8)};
+    auto const oy{fixed_multiply(view.projection.focal_pixels ? scale : wrap_word(scale), (static_cast<uint8_t>(source.offset[1]) * adjusted / height) & 255, 8)};
     auto const offset{rotate({-ox, -oy})};
     vec2<int32_t> const position{anchor[0] + offset[0], anchor[1] + offset[1]};
     vec2<int32_t> const size{fixed_multiply(scale, width, 8), fixed_multiply(scale, adjusted, 8)};
@@ -242,7 +247,7 @@ class drawing {
       auto const &normal{value.points.at(polygon.normal)};
       int64_t distance{-static_cast<int64_t>(node.constant)};
       for(size_t i{0}; i < 3; ++i) distance += static_cast<int64_t>(normal[i]) * part.eye[i];
-      bool const front{wrap_long(distance) < 0};
+      bool const front{(view.projection.focal_pixels ? distance : wrap_long(distance)) < 0};
       self(front ? node.front : node.back, depth + 1);
       surface(value, polygon, part);
       self(front ? node.back : node.front, depth + 1);
@@ -299,7 +304,7 @@ public:
       if constexpr(std::is_same_v<type, model_mesh>) {
         mesh(value, current);
       } else if constexpr(std::is_same_v<type, bsp_part>) {
-        for(auto index : bsp_draw_order(value, current.eye, instance.transforms())) part(value.children.at(index));
+        for(auto index : bsp_draw_order(value, current.eye, instance.transforms(), view.projection.focal_pixels != 0)) part(value.children.at(index));
       } else if constexpr(std::is_same_v<type, detail_part>) {
         auto detail{view.detail};
         detail.projection_shift = view.projection.perspective_shift;

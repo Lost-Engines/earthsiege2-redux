@@ -11,6 +11,9 @@ struct camera_projection {
   int32_t near_distance{256};
   int32_t orthographic_divisor{256};
   vec2<int32_t> centre{160, 120};
+  // An explicit pixel focal length decouples screen size from the original
+  // near plane, texture depth and model detail calculations.
+  int focal_pixels{0};
 };
 
 enum class projection_source {

@@ -26,6 +26,7 @@ struct scene_order_view {
   rectangle cell_bounds{};
   std::optional<size_t> attached;
   int32_t visibility{0};
+  double cutoff_multiplier{1};
 };
 
 using draw_cell = std::optional<vec2<int32_t>>;
