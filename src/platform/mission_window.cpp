@@ -19,6 +19,7 @@
 #include "render/mfd_display.h"
 #include "render/mission_camera.h"
 #include "render/mission_visuals.h"
+#include "render/mission_canvas.h"
 #include "render/panel_lifecycle.h"
 #include "render/squad_communications.h"
 #include "resources/strings.h"
@@ -200,6 +201,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   // The original cockpit buffer has 640 visible columns in a 1280-byte row.
   // Writes just beyond the view land in padding, not the next visible row.
   framebuffer frame{640, 480, 1280};
+  mission_canvas canvas;
   framebuffer mfd_saved;
   framebuffer frame_without_caption;
   framebuffer backing_frame;
@@ -244,6 +246,11 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   }
   mfd.render_missile = [&](framebuffer &target, missile_camera_picture const &picture){
     scene_view camera;
+    if(auto const &settings = display.settings()) {
+      camera.cutoff_multiplier = settings->cutoff;
+      camera.lod_multiplier = settings->lod;
+      camera.projection.focal_pixels = 128;
+    }
     camera.detail = view.detail;
     camera.herc_detail = view.herc_detail;
     camera.structure_detail = view.structure_detail;
@@ -268,6 +275,17 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     return std::array{v.front * 1024 / v.original, v.rear * 1024 / v.original};
   }};
   auto painted_shields = shield_levels();
+  auto draw_world = [&](int mode){
+    if(auto const &settings = display.settings()) {
+      auto high = canvas.begin(view, display.render_dimensions(), *settings, mode, mode == 4 ? 0 : motion.window_y);
+      visuals.draw(canvas.surface(), renderer, scene, world, high);
+      canvas.backdrop(frame, cockpit);
+    } else {
+      if(view.regions) frame.mask(view.regions->polygons);
+      visuals.draw(frame, renderer, scene, world, view);
+      frame.mask({});
+    }
+  };
   auto draw_content{[&](bool advance_radio){
     // Modal panels can redraw between ticks. Keep the current view until
     // ViewChain_Apply has consumed an external-camera transition.
@@ -315,9 +333,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     sounds.camera(sound_eye);
     view.regions = active_view == 4 ? nullptr : &cockpit.regions(active_view);
     if(active_view != 4 && view.bounds.bottom > 0) {
-      frame.mask(view.regions->polygons);
-      visuals.draw(frame, renderer, scene, world, view);
-      frame.mask({});
+      draw_world(active_view);
     } else if(active_view != 4) {
       frame.clear();
     }
@@ -378,7 +394,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       if(outside_entry) {
         frame.clear(uint8_t(outside_colour));
       }
-      visuals.draw(frame, renderer, scene, world, view);
+      draw_world(4);
       colours = cockpit_colours.colours(motion.impact);
       frame.clip({0, 0, 639, 479});
       frame.fill({0, 390, 639, 479}, uint8_t(outside_colour));
@@ -583,6 +599,8 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     if(backing_valid) {
       frame = backing_frame;
     }
+    if(display.settings()) canvas.reset(display.render_dimensions());
+    frame.end_overlay();
     draw_content(advance_radio);
     backing_frame = frame;
     backing_valid = true;
@@ -638,7 +656,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
         [&](int i){live_input.latch(i);}, demo);
   }};
   world.show_alert = modal;
-  display.title("Earthsiege 2 C++");
+  display.title("Earthsiege 2 Redux");
   unsigned rendered{0};
   framebuffer transition_source;
   bool stop{false};
@@ -1404,9 +1422,11 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       radio.transition = false;
       radio.draw_caption(frame, cockpit.layout());
     }
-    display.present(frame, colours);
+    if(display.settings()) canvas.composite(frame, cockpit);
+    auto const &presented = display.settings() ? canvas.surface() : frame;
+    display.present(presented, colours);
     if(probe && probe->frame) {
-      probe->frame(world.tick_count(), frame, colours);
+      probe->frame(world.tick_count(), presented, colours);
     }
     if(probe && probe->presentation) {
       probe->presentation(world.tick_count(), presentation_random, panels);
@@ -1451,7 +1471,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     result.flags = world.flags;
   }
   if(!screenshot.empty()) {
-    frame.save(screenshot, colours);
+    (display.settings() ? canvas.surface() : frame).save(screenshot, colours);
   }
   std::cout << "Mission: " << world.tick_count() << " live ticks, " << scene.actors.size()
             << " actors, status " << result.status << '\n';

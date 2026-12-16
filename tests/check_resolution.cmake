@@ -1,0 +1,7 @@
+set(path "${CMAKE_CURRENT_BINARY_DIR}/redux.ppm")
+file(READ "${path}" header LIMIT 16)
+file(SIZE "${path}" length)
+math(EXPR expected "16 + 1367 * 769 * 3")
+if(NOT header STREQUAL "P6\n1367 769\n255\n" OR NOT length EQUAL expected)
+  message(FATAL_ERROR "Unexpected dimensions or truncated Redux screenshot")
+endif()

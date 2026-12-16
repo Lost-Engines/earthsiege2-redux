@@ -53,11 +53,13 @@ void framebuffer::mask(std::span<uint8_t const> value) {
 
 void framebuffer::clear(uint8_t colour) {
   std::ranges::fill(raster, colour);
+  std::ranges::fill(painted, 1);
 }
 
 void framebuffer::pixel(int x, int y, uint8_t colour) {
   if(clipping.contains(x, y) && (write_mask.empty() || write_mask[size_t(y) * raster_width + x])) {
     raster[size_t(y) * raster_width + x] = colour;
+    if(!painted.empty()) painted[size_t(y) * raster_width + x] = 1;
   }
 }
 
@@ -68,6 +70,7 @@ void framebuffer::linear_pixel(int x, int y, uint8_t colour) {
   auto const row{address / linear_pitch};
   if(column < raster_width && (write_mask.empty() || write_mask[size_t(row) * raster_width + column])) {
     raster[size_t(row) * raster_width + column] = colour;
+    if(!painted.empty()) painted[size_t(row) * raster_width + column] = 1;
   }
 }
 
@@ -78,11 +81,13 @@ void framebuffer::fill(rectangle area, uint8_t colour) {
   if(left > right) return;
   for(int y{std::max(clipping.top, area.top)}; y <= std::min(clipping.bottom, area.bottom); ++y) {
     if(write_mask.empty()) {
+      if(!painted.empty()) std::fill_n(painted.begin() + size_t(y) * raster_width + left, right - left + 1, 1);
       std::fill_n(raster.begin() + size_t(y) * raster_width + left, right - left + 1, colour);
     } else {
       for(int x = left; x <= right; ++x) {
         if(write_mask[size_t(y) * raster_width + x]) {
           raster[size_t(y) * raster_width + x] = colour;
+          if(!painted.empty()) painted[size_t(y) * raster_width + x] = 1;
         }
       }
     }

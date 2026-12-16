@@ -1,7 +1,7 @@
 #include "mission_preview.h"
 #include <algorithm>
 #include <iostream>
-#include "render/scene_renderer.h"
+#include "render/mission_canvas.h"
 #include "simulation/fixed_math.h"
 #include "simulation/model_math.h"
 
@@ -26,8 +26,8 @@ auto preview_mission(window &display, resource_store const &resources, mission_s
       view.position[i] += offset[i];
     }
   }
-  framebuffer frame;
-  display.title("Earthsiege 2 C++ - mission inspection: WASD move, Q/E height, drag to look, Esc exits");
+  mission_canvas canvas;
+  display.title("Earthsiege 2 Redux - mission inspection: WASD move, Q/E height, drag to look, Esc exits");
   bool running{true};
   bool captured{false};
   bool closed{false};
@@ -74,8 +74,9 @@ auto preview_mission(window &display, resource_store const &resources, mission_s
     for(size_t i{0}; i < 3; ++i) {
       view.position[i] += movement[i];
     }
-    counts = renderer.draw(frame, scene, view);
-    display.present(frame, renderer.colours());
+    auto projected = canvas.begin(view, display.render_dimensions(), display.settings().value_or(display_settings{}));
+    counts = renderer.draw(canvas.surface(), scene, projected);
+    display.present(canvas.surface(), renderer.colours());
     if(frames && ++rendered >= frames) {
       running = false;
     }
@@ -85,17 +86,11 @@ auto preview_mission(window &display, resource_store const &resources, mission_s
     display.capture_mouse(false);
   }
   if(!screenshot.empty()) {
-    frame.save(screenshot, renderer.colours());
+    canvas.surface().save(screenshot, renderer.colours());
   }
   std::cout << scene.actors.size() << " assembled actors; last frame: " << counts.cells << " terrain cells, "
             << counts.terrain_polygons << " ground polygons, " << counts.objects << " object draws\n";
   return !closed;
-}
-void preview_mission(resource_store const &resources, mission_script const &script,
-                     std::span<squad_member const> squad, unsigned int scale, unsigned int frames,
-                     std::filesystem::path const &screenshot) {
-  window display{scale};
-  preview_mission(display, resources, script, squad, frames, screenshot);
 }
 
 } // namespace earthsiege2

@@ -32,6 +32,9 @@ private:
   std::vector<uint8_t> raster;
   rectangle clipping;
   std::span<uint8_t const> write_mask;
+  // Optional cockpit coverage. Black HUD ink and transparent glass must
+  // remain distinguishable even when they share a palette index.
+  std::vector<uint8_t> painted;
 
 public:
   explicit framebuffer(int width = 640, int height = 480, int pitch = 0);
@@ -45,6 +48,9 @@ public:
     return write_mask;
   }
   void mask(std::span<uint8_t const> value);
+  void begin_overlay() {painted.assign(raster.size(), 0);}
+  void end_overlay() {painted.clear();}
+  auto coverage() const->std::span<uint8_t const> {return painted;}
   void clear(uint8_t colour = 0);
   void pixel(int x, int y, uint8_t colour);
   // Native span addressing can reach row padding beyond the visible canvas.

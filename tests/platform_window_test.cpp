@@ -154,7 +154,28 @@ int main() try {
   require(glfwGetInputMode(handle, GLFW_CURSOR) == GLFW_CURSOR_NORMAL && !display.keyboard()[GLFW_KEY_D], "focus loss releases capture and keys");
   // Destroying another window must not terminate this window's shared GLFW context.
   {
-    es::window other{1, false};
+    es::window other{1, false, es::display_settings{}};
+    auto win = other.native_handle();
+    for(auto size : {es::render_size{1367, 769}, es::render_size{980, 810}}) {
+      glfwSetWindowSize(win, size.width, size.height);
+      for(int i = 0; i < 10; ++i) {
+        glfwPollEvents();
+        es::sleep_ms(5);
+      }
+      int w, h, bw, bh;
+      glfwGetWindowSize(win, &w, &h);
+      glfwGetFramebufferSize(win, &bw, &bh);
+      require(other.render_dimensions() == es::render_size{bw, bh}, "dynamic framebuffer resolution");
+      es::framebuffer image{bw, bh};
+      other.present(image, {});
+      auto callback = glfwSetCursorPosCallback(win, nullptr);
+      glfwSetCursorPosCallback(win, callback);
+      auto area = es::viewport::fit(bw, bh, 640, 480, false);
+      auto xy = area.cursor(370, 290, w, h, bw, bh);
+      drain(other);
+      callback(win, xy[0], xy[1]);
+      require(other.poll(event) && event.x == 370 && event.y == 290, "Redux cockpit mouse mapping");
+    }
     require(other.native_handle() != nullptr, "second GLFW context owner");
   }
   pixels(display, 640, 480);

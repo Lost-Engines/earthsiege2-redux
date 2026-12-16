@@ -1,7 +1,51 @@
-# Earthsiege 2 C++
+# Earthsiege 2 Redux
 
-A C++26 reconstruction of Dynamix's Earthsiege 2, using the original English
-Windows 95 v1.1 data. The companion analysis lives in `earthsiege2-reverse`.
+Earthsiege 2 Redux runs Dynamix's 1996 game at your window's resolution. It builds
+on [Earthsiege 2 C++](https://github.com/Lost-Engines/earthsiege2-cpp) and includes
+the original English Windows 95 v1.1 data. The companion analysis lives in
+`earthsiege2-reverse`.
+
+![The Apocalypse escort at 1920x1080](docs/images/demo1-redux.png)
+
+[Compare the same frame at the original draw and detail distances](docs/images/demo1-original-distances.png).
+Look at the HERC just above the crosshair and the ridge behind it. Both shots
+come from frame 431 of the first demo at 1920x1080.
+
+## What changes in Redux
+
+- Resize the window during play and the 3D view follows. The cockpit, instruments,
+  menus and movies keep their original proportions and pixel art. A wide window
+  reveals the side windows of your HERC. A tall one shows more sky and the lower
+  console. The heads-down displays still use the original instrument resolution.
+- By default you can see ten times as far, up to the edge of the terrain. The
+  fog and shading follow the new distance. On maps with standard cells, the three
+  terrain settings go from radii of 6, 10 and 14 cells to 60, 100 and 140.
+- HERCs, structures and their moving parts keep their detailed models ten times
+  as far away. You can adjust that distance separately. Neither setting affects
+  the simulation or the timing of a recorded demo.
+- Redux has its own save directory. You can play both editions side by side.
+
+| Option | Effect |
+| --- | --- |
+| `--resolution window` | Follow the window's drawable size (default). Headless runs default to 640x480. |
+| `--resolution WIDTHxHEIGHT` | Fix the render size, up to 8192 pixels on each axis. The picture fits inside the window. |
+| `--scale N` | Set the initial window size to a multiple of 640x480. By default the window fits the desktop work area. |
+| `--distance-cutoff-multiplier N` | Set the visibility range for terrain and objects. Default 10. |
+| `--lod-distance-multiplier N` | Set how far away models switch to simpler shapes. Default 10. |
+
+Try the escort at HD resolution, then repeat with the original distance settings.
+
+```sh
+./build/earthsiege2 --demo 1 --paced --resolution 1920x1080
+./build/earthsiege2 --demo 1 --paced --resolution 1920x1080 \
+  --distance-cutoff-multiplier 1 --lod-distance-multiplier 1
+```
+
+Both multipliers accept positive fractional values. If drawing the distant scenery
+slows the game down, try `--distance-cutoff-multiplier 3` first. The cockpit view,
+external camera and mission preview share the same settings.
+
+## The original game in C++
 
 The implementation includes bounded resource readers, original archive priority
 rules, bitmap/font decoding, complete model hierarchies and animation, the
@@ -30,7 +74,8 @@ Training missions display the original instructions and play the
 instructor recordings. Weapons, impacts, footsteps, fire loops and cockpit tones
 use the original sound catalogue. CD music streams from the included lossless
 tracks. Footsteps move the world projection behind the canopy; hits shake the
-cockpit and flash the original impact palette. We compare the simulator against 59 controlled
+cockpit and flash the original impact palette. The reference renderer still runs
+in the tests. We compare the simulator against 59 controlled
 v1.1 runs, including repeat visits and short prefixes. The three shipped demos also have
 complete-process comparisons, with two documented departures from an original
 pointer-derived animation timer. In 514 complete cockpit frames, the pixels, palette
@@ -64,15 +109,12 @@ cmake --build build -j
 
 Original resources are included in `assets/game`. `--data DIRECTORY` selects an
 alternate installation or a directory containing its VOL files. Launching with
-no options opens a window. The canvas uses square pixels, integer scaling and
-black borders when a resized window does not match its aspect ratio.
-
-`--scale N` chooses the initial integer scale. `--inspect` lists the effective
+no options opens a window. `--inspect` lists the effective
 resources and their source archives. `--frames N --screenshot output.ppm` runs a
 bounded window capture for automation. `--skip-intro` starts directly at the
 menu; `--no-movies` disables all AVI presentations and `--no-audio` leaves the
 audio device closed. Saves and preferences use the per-user data directory
-(on Linux, normally `~/.local/share/lost-engines/earthsiege2`). `--save-dir PATH`
+(on Linux, normally `~/.local/share/lost-engines/earthsiege2-redux`). `--save-dir PATH`
 selects another directory. Original game resources are never used for saves.
 
 Mission music follows the original launch order: tracks 2, 3, 4, 5, 6, then 2
@@ -207,6 +249,14 @@ real mission HERC's destruction. Full original battle-frame comparisons also
 check these effects in the live compositor, as described below.
 
 ## Validation
+
+The original pixel comparisons below use the reference renderer. Separate
+Redux tests exercise high-resolution projection, distant terrain and model
+ordering, all nine cockpits, opaque black HUD text and mouse input after a
+resize. The demo test runs twice, once with the reference renderer and once
+at 854x480 with both multipliers at 10. Both runs check the same 5,801 mission
+snapshots, including the two known timer differences described under
+[Recorded demos](#recorded-demos).
 
 A further 108 original model frames check Outlaw and Samson with standing,
 walking and death poses, bare and fitted weapons, multiple headings and up to
@@ -376,7 +426,7 @@ combat consumers without claiming a complete battle replay.
 The shell widget paints match 84 original v1.1 reference cases, including clipped text, accented characters, pressed captions, caret placement, panel hatching and palette remapping. The harness runs the original widget and string-placement instructions with host adapters for elementary raster operations, glyph blits and the window context.
 
 ```sh
-ctest --test-dir build --output-on-failure
+ctest --test-dir build -j --output-on-failure
 ```
 
 Resource fixtures come from the independent Python analysis readers, including
@@ -448,7 +498,7 @@ come from separate capture/export tools described in the analysis repository
 under `docs/ORIGINAL_PROCESS_TRACES.md`.
 
 Original executable comparisons, remaining integration work and evidence
-boundaries are recorded in the analysis's `docs/ANALYSIS_STATUS.md`. [Linux CI](https://github.com/Lost-Engines/earthsiege2-cpp/actions/workflows/build.yml)
+boundaries are recorded in the analysis's `docs/ANALYSIS_STATUS.md`. [Linux CI](https://github.com/Lost-Engines/earthsiege2-redux/actions/workflows/build.yml)
 builds the C++26 Release configuration with GCC 16 and runs the full CTest suite
 on pushes and pull requests. It uses the checked-in original-game fixtures,
 including complete cockpit frames, continued campaign battles and sound event
@@ -469,7 +519,7 @@ without needing a sound card. Local runs of that test require an available audio
 output.
 
 The GLFW/miniaudio migration keeps the software renderer, simulation, original
-input command words, mixer and saved-game paths. WAV conversion checks cover
+input command words and mixer. WAV conversion checks cover
 PCM levels, channel ordering and resampled duration. Joystick tests cover axis
 roles, a second controller supplying throttle/rudder, POV hats and disconnects.
 On Wayland, keyboard navigation still changes the selected control, but cannot

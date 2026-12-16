@@ -16,12 +16,21 @@ struct viewport {
   int canvas_width{640};
   int canvas_height{480};
 
-  static auto fit(int const width, int const height, int const cw = 640, int const ch = 480)->viewport {
+  static auto fit(int const width, int const height, int const cw = 640, int const ch = 480, bool integer = true)->viewport {
     double const available{std::min(width / static_cast<double>(cw), height / static_cast<double>(ch))};
-    double const scale{available >= 1 ? std::floor(available) : available};
-    int const w{std::max(1, static_cast<int>(cw * scale))};
-    int const h{std::max(1, static_cast<int>(ch * scale))};
+    double const scale{integer && available >= 1 ? std::floor(available) : available};
+    int const w{std::max(1, int(integer ? cw * scale : std::round(cw * scale)))};
+    int const h{std::max(1, int(integer ? ch * scale : std::round(ch * scale)))};
     return {(width - w) / 2, (height - h) / 2, w, h, cw, ch};
+  }
+
+  // Input is always in original cockpit coordinates. A fixed render target
+  // may itself be letterboxed inside the physical framebuffer.
+  auto controls() const->viewport {
+    auto inner = fit(width, height, 640, 480, false);
+    inner.x += x;
+    inner.y += y;
+    return inner;
   }
 
   auto logical(double const px, double const py, int const window_width, int const window_height,
