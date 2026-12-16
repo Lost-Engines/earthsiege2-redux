@@ -63,8 +63,7 @@ void framebuffer::pixel(int x, int y, uint8_t colour) {
   }
 }
 
-void framebuffer::linear_pixel(int x, int y, uint8_t colour) {
-  auto const address{static_cast<int64_t>(y) * linear_pitch + x};
+void framebuffer::write_pitched_pixel(int64_t address, uint8_t colour) {
   if(address < 0 || address >= static_cast<int64_t>(linear_pitch) * raster_height) return;
   auto const column{address % linear_pitch};
   auto const row{address / linear_pitch};

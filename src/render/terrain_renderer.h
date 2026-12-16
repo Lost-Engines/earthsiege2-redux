@@ -1,4 +1,8 @@
 #pragma once
+#include <version>
+#ifdef __cpp_lib_inplace_vector
+#include <inplace_vector>
+#endif
 #include "render/terrain_region.h"
 #include "render/texture_raster.h"
 #include "simulation/terrain.h"
@@ -27,8 +31,15 @@ struct terrain_view {
 
 struct terrain_command {
   vec2<int32_t> cell{};
+  // Terrain is made exclusively of triangles and quads. Keep their vertices
+  // beside the command when the standard library supports C++26 containers.
+#ifdef __cpp_lib_inplace_vector
+  std::inplace_vector<vec3<int32_t>, 4> points;
+  std::inplace_vector<vec2<int32_t>, 4> uv;
+#else
   std::vector<vec3<int32_t>> points;
   std::vector<vec2<int32_t>> uv;
+#endif
   uint32_t texture{0};
   uint32_t fog_bias{0};
   uint8_t shade{0};

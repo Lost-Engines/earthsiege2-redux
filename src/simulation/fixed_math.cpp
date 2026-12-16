@@ -9,10 +9,6 @@ auto wrap_word(int64_t value)->int16_t {
   return std::bit_cast<int16_t>(static_cast<uint16_t>(value));
 }
 
-auto wrap_long(int64_t value)->int32_t {
-  return std::bit_cast<int32_t>(static_cast<uint32_t>(value));
-}
-
 auto fixed_multiply(int32_t a, int32_t b, unsigned int shift)->int32_t {
   return wrap_long((static_cast<int64_t>(a) * b) >> shift);
 }

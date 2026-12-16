@@ -42,13 +42,14 @@ void mission_canvas::backdrop(framebuffer &native, cockpit_renderer const &cockp
   auto area = viewport::fit(image.width(), image.height(), 640, 480, false);
   auto pixels = native.pixels();
   auto world = image.pixels();
+  int const width = image.width(), height = image.height();
   for(int y = 0; y < 480; ++y) {
     int sy = area.y + (y - scroll) * area.height / 480;
-    if(sy < 0 || sy >= image.height()) continue;
+    if(sy < 0 || sy >= height) continue;
     for(int x = 0; x < 640; ++x) {
       int i = 640 * y + x;
       if(mode == 4 || cockpit.regions(mode).all[i]) {
-        pixels[i] = world[sy * image.width() + area.x + x * area.width / 640];
+        pixels[i] = world[sy * width + area.x + x * area.width / 640];
       }
     }
   }
@@ -60,39 +61,40 @@ void mission_canvas::composite(framebuffer const &native, cockpit_renderer const
   auto pixels = image.pixels();
   auto ink = native.coverage();
   auto panel = native.pixels();
+  int const width = image.width(), height = image.height();
   // A heads-down panel can have no visible world at all.
   if(!rendered || ink.empty()) {
     image.clear();
     for(int y = 0; y < area.height; ++y) {
       for(int x = 0; x < area.width; ++x)
-        pixels[(y + area.y) * image.width() + x + area.x] = panel[(y * 480 / area.height) * 640 + x * 640 / area.width];
+        pixels[(y + area.y) * width + x + area.x] = panel[(y * 480 / area.height) * 640 + x * 640 / area.width];
     }
     return;
   }
   int const origin = mode < 4 ? 2 * cockpit.layout().views[mode].origin[0] : 0;
-  for(int y = 0; y < image.height(); ++y) {
-    auto row = pixels.subspan(size_t(y) * image.width(), image.width());
+  for(int y = 0; y < height; ++y) {
+    auto row = pixels.subspan(size_t(y) * width, width);
     int py = rows[y], sy = py + scroll;
     if(py < 0 || py >= 480) {
       if(mode == 4) {
         if(py >= 480) std::ranges::fill(row, panel[479 * 640]);
       } else if(mode != 0 || py < 0) {
         // Extend the top canopy frame, leaving glass open to the sky.
-        for(int x = 0; x < image.width(); ++x) {
+        for(int x = 0; x < width; ++x) {
           int i = (py < 0 ? 0 : 479 * 640) + std::clamp(columns[x], 0, 639);
           if(!cockpit.regions(mode).all[i]) row[x] = panel[i];
         }
       } else {
         // HB1 begins six rows above the bottom of HB0.
         int line = std::clamp(py - 2 * cockpit.layout().views[1].origin[1], 0, 479);
-        for(int x = 0; x < image.width(); ++x) {
+        for(int x = 0; x < width; ++x) {
           int i = line * 640 + std::clamp(columns[x], 0, 639);
           if(!cockpit.regions(1).all[i]) row[x] = cockpit.canopy(1).pixels[i];
         }
       }
       continue;
     }
-    for(int x = 0; x < image.width(); ++x) {
+    for(int x = 0; x < width; ++x) {
       int px = columns[x];
       if(px >= 0 && px < 640) {
         int i = py * 640 + px;

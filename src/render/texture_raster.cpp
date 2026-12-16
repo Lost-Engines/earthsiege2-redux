@@ -20,6 +20,7 @@ auto ratio(int64_t a, int32_t b)->int32_t {
 auto clip_axis(std::span<texture_vertex const> vertices, size_t axis, int low, int high)->std::vector<texture_vertex> {
   std::vector<texture_vertex> result;
   if(vertices.empty()) return result;
+  result.reserve(vertices.size() + 2);
   auto const side{[&](auto const &p){return p[axis] < low ? -1 : p[axis] > high ? 1 : 0;}};
   auto const crossing{[&](texture_vertex const &from, texture_vertex const &to, int limit){
     if(from[axis] == limit || to[axis] == limit) return;
@@ -51,6 +52,7 @@ struct edge_result {
 
 auto build_edges(std::span<texture_vertex const> input, rectangle bounds, texture_workspace &workspace, int mode, bool perspective)->edge_result {
   std::vector<texture_vertex> points;
+  points.reserve(input.size());
   for(auto const &p : input) {
     if(points.empty() || ((p[0] != points.back()[0] || p[1] != points.back()[1]) && (p[0] != points.front()[0] || p[1] != points.front()[1]))) points.push_back(p);
   }
@@ -173,6 +175,7 @@ auto project_texture(std::span<vec3<int32_t> const> points, std::span<vec2<int32
     return wrap_long(int64_t(coordinate) << view.shift) / depth;
   };
   std::vector<texture_vertex> prepared;
+  prepared.reserve(points.size());
   for(size_t i{0}; i < points.size(); ++i) {
     auto const &p{points[i]};
     bool const inside{p[1] >= view.near_distance};
@@ -184,6 +187,7 @@ auto project_texture(std::span<vec3<int32_t> const> points, std::span<vec2<int32
       wrap_long(static_cast<int64_t>(uv[i][1]) * (perspective ? 65536 : 256)), q, (shades[i] * 31) << 8});
   }
   std::vector<texture_vertex> result;
+  result.reserve(points.size() + 2);
   size_t previous{points.size() - 1};
   for(size_t current{0}; current < points.size(); previous = current++) {
     auto const &pa{points[previous]};
