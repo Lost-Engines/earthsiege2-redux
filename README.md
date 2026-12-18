@@ -85,8 +85,9 @@ games differ.
 
 ## Download and run
 
-[GitHub Releases](https://github.com/Lost-Engines/earthsiege2-redux/releases/latest)
-provides archives for Linux x86-64, Windows x86-64 and Apple Silicon Macs.
+Look for Linux x86-64, Windows x86-64 and Apple Silicon Mac downloads on the
+[Redux releases page](https://github.com/Lost-Engines/earthsiege2-redux/releases).
+You can also get the archives from a successful [build](https://github.com/Lost-Engines/earthsiege2-redux/actions/workflows/build.yml).
 Extract the whole folder and run `earthsiege2` (`earthsiege2.exe` on Windows).
 Keep the game, manual and shared libraries together. Saves live in your user
 profile. `SHA256SUMS` covers all three archives.

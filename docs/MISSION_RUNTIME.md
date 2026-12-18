@@ -22,8 +22,13 @@ For key bindings and launch options see the [README](../README.md).
 The reference executable is the English Windows 95 v1.1 release. Code
 addresses refer to that build unless a different version is given.
 
-The software renderer draws a 640 × 480 image. Window scaling happens
-after the cockpit and the world have been combined.
+Redux uses the same simulation. The [mission canvas](../src/render/mission_canvas.cpp)
+draws the world at the requested resolution and places the original
+instruments in a centred 640 × 480 coordinate system. The [distance
+settings](../README.md#what-changes-in-redux) affect rendering. The pixel
+comparisons in this document use the reference renderer. The separate
+`redux_demos` test compares the simulation at 854 × 480 with both distance
+multipliers set to 10.
 
 ## Mission launch
 
