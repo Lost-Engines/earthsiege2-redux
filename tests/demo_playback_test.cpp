@@ -63,6 +63,9 @@ int main(int argc, char **argv) {
       require(clock.wait_ms(now + 1000, 256) == 0 && clock.wait_ms(now + 1000, 256) == 125,
               "a long stall resets the deadline without skipping an input");
       demo_playback player{tape};
+      auto const &cap = player.controller;
+      require(cap.present && cap.buttons == 4 && !cap.throttle && cap.rudder && cap.hat,
+              "retail joystick capabilities");
       size_t command_count{0};
       size_t mouse_count{0};
       player.command = [&](uint16_t){++command_count;};
@@ -99,7 +102,9 @@ int main(int argc, char **argv) {
     tape.frames.push_back(a);
     a.mouse = {{22, 32, 1, 150}, {22, 32, 0, 151}};
     tape.frames.push_back(a);
+    tape.capabilities[0] = 1;
     demo_playback player{tape};
+    require(!player.controller.present, "empty primary slot has no joystick");
     int outer{0};
     int inner{0};
     bool twice{false};

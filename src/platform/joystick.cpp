@@ -103,9 +103,7 @@ auto read_devices()->std::vector<host_joystick> {
   return result;
 }
 } // anonymous namespace
-joystick_device::joystick_device(joystick_source input) : source{input ? std::move(input) : read_devices} {
-  refresh();
-}
+joystick_device::joystick_device(joystick_source input) : source{input ? std::move(input) : read_devices} {}
 void joystick_device::refresh() {
   devices = source();
   if(devices.size() > 2) devices.resize(2);

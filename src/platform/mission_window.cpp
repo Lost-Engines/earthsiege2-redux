@@ -1,4 +1,5 @@
 #include "mission_window.h"
+#include "demo_input.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -62,9 +63,12 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   auto &h{*world.combat().herc(player)};
   bool razor = world.aircraft().flies(player);
   joystick_device joystick;
+  // A host disconnect clears the walking bindings, including the recorded
+  // target button. Keep the tape's controller for the entire replay.
+  auto capabilities = [&]{return demo ? demo->controller : joystick.capabilities();};
   joystick_input live_input;
   auto retained_bindings = options;
-  bool connected = joystick.capabilities().present;
+  bool connected = capabilities().present;
   bool restore_walking_bindings = !connected && options[12];
   auto initial_bytes = initialise_joystick_options(options, connected);
   if(!initial_bytes.empty()) {
@@ -87,7 +91,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   auto read_input{[&](bool camera, bool missile, bool keys_enabled = true){
     auto keys = display.keyboard().data();
     auto held = held_axis_keys(keys, razor, keys_enabled);
-    auto cap = joystick.capabilities();
+    auto cap = capabilities();
     if(cap.present && !connected) {
       if(restore_walking_bindings) {
         auto saved = load_options(preferences_file, retained_bindings);
@@ -250,7 +254,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     messages.computer.mode = options[3];
     world.effects_detail = std::min<int>(options[11], 2);
     world.herc_detail = std::min<int>(options[9], 4);
-    configure_controller(joystick.capabilities());
+    configure_controller(capabilities());
     view.detail = std::min<unsigned>(options[7], 2);
     view.terrain_textures = options[8] != 0;
     view.herc_detail = std::min<unsigned>(options[9], 4);
@@ -709,7 +713,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
           }
           p = renderer.colours();
         },
-        apply_preferences, result.closed, joystick.capabilities(), [&]{return read_input(false, false);},
+        apply_preferences, result.closed, capabilities(), [&]{return read_input(false, false);},
         [&](int i){live_input.latch(i);}, demo);
   }};
   world.show_alert = modal;
@@ -855,7 +859,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       centre = true;
       break;
     case 5:
-      if(joystick.capabilities().throttle && options[14] == 1) {
+      if(capabilities().throttle && options[14] == 1) {
         world.pilot().throttle_mode = world.pilot().throttle_mode > 0 ? -1 : 1;
       }
       break;
@@ -1250,7 +1254,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   if(recorded_input) {
     world.primary_command = [&](pilot_controls &controls){
       dispatch_code(device.command);
-      external_camera.input(controls, joystick.capabilities().throttle);
+      external_camera.input(controls, capabilities().throttle);
       controls.stop = std::exchange(stop, false);
       controls.centre = std::exchange(centre, false);
       return result.ended || result.closed || (demo && demo->stopped());
@@ -1291,7 +1295,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     window_event event;
     while(display.poll(event)) {
       if(demo) {
-        if(event.type == event_type::close || event.type == event_type::key_down) {
+        if(cancels_demo(event)) {
           demo->cancel();
         }
         // Live pointer events cannot change the recorded mission.
@@ -1366,7 +1370,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       }
       pilot_controls controls{device.axes[0], device.axes[1], device.axes[2], device.axes[3], device.trigger};
       if(!recorded_input) {
-        external_camera.input(controls, joystick.capabilities().throttle);
+        external_camera.input(controls, capabilities().throttle);
         controls.stop = std::exchange(stop, false);
         controls.centre = std::exchange(centre, false);
       }

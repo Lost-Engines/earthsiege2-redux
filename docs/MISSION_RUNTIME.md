@@ -748,14 +748,43 @@ lunar reconnaissance flight from the project root, run
 
 Without `--paced` the same inputs run as fast as the machine allows.
 VIEW DEMO chooses a tape from `TAPES/DEMOLIST.STR` using the current Unix
-time modulo the list length. A key ends playback, even in a dialog.
+time modulo the list length. An unmodified key press ends playback.
+[The same input rule](../src/platform/demo_input.h) applies in mission
+dialogs. Desktop shortcuts such as Alt+Tab leave the demo running.
 
 [`prepare_demo`](../src/simulation/demo_playback.cpp) takes the compiled
 script, squad and flags from the recording. `RESTORE.DAT` names the wrong
 mission in all three tapes. Loading `SCRIPT.DAT` directly preserves the
 recorded choices. The bundled files stay in memory. Live preference bytes
-0 to 3 and 8 to 10 override the tape. `KEYJOY.CFG` and connected hardware
-also affect input, so a comparison needs the same settings on both sides.
+0 to 3 and 8 to 10 override the tape. The game also reads the local
+`KEYJOY.CFG`.
+
+### Joystick buttons on the tape
+
+All three tapes specify four buttons, a rudder and a hat. Redux reads the
+eight capability bytes once and keeps those controls through camera
+changes, dialogs and device hotplug. Regular missions still poll the
+connected hardware. The reference C++ port follows Windows and checks the
+host controller at playback time.
+
+In DEMO1, button 2 selects the Ramses at 31.14 seconds. The target appears
+in the next update. The Ramses dies on tick 449 and the ridge group deploys
+on tick 513. The [controller test](../tests/demo_trace.cpp) follows both
+events and checks the first target in DEMO2 with no physical joystick.
+
+| Tape | Updates with the recorded controller | Simulation time | Ending |
+| --- | ---: | ---: | --- |
+| DEMO1 | 786 | 91.06 s | Pilot killed after the reinforcements arrive |
+| DEMO2 | 1,534 | 233.30 s | Base defended, status 9 |
+| DEMO3 | 3,350 | 384.22 s | Pilot exits with Q |
+
+These counts use the tape's own dialog input. In DEMO2 the first success
+panel appears at tick 1,437. The tape carries on for 97 more updates.
+
+Use `--demo-no-joystick` with `--demo` for the comparison below. Without
+a joystick the original clears the walking controls in preference bytes
+13 to 24. Button 2 loses its target command and both ground battles
+change. The Razor uses a separate set of bindings.
 
 The simulator and dialogs read from the same cursor. A dialog can consume
 several records while the world stands still. Opening an alert with the
@@ -770,7 +799,8 @@ At 60 fps a single long simulation step can occupy 13 video frames. A
 Paced playback waits for the cumulative recorded deadline and resets
 that deadline after a stall longer than 200 ms, keeping all the inputs.
 
-These measurements use the unmodified English v1.1 game under Wine.
+These measurements use the unmodified English v1.1 game under Wine,
+where the simulator detected no joystick.
 The times exclude loading and dialogs.
 
 | Tape | Mission | Updates | Seconds | Updates/s | Steps at the 450-unit limit |
@@ -779,8 +809,8 @@ The times exclude loading and dialogs.
 | DEMO2 | C3_10, Ogre base defence | 948 | 147.72 | 6.42 | 220 |
 | DEMO3 | C5_02, Razor reconnaissance | 3,350 | 384.22 | 8.72 | 51 |
 
-The two DEMO2 runs diverge at tick 670, about 98.5 seconds into the fight.
-An AI gunner aims at a destroyed building. Its component selector returns
+With no joystick the two DEMO2 runs diverge at tick 670, about 98.5
+seconds into the fight. An AI gunner aims at a destroyed building. Its component selector returns
 `-1`. The Windows game reads a position from just before the component
 array. In this recording the pilot survives until tick 948. C++ aims at the
 building origin. With that single change to the Windows executable,
@@ -791,9 +821,9 @@ both games reach player death at tick 857, or
 
 The [demo test](../tests/demo_trace.cpp) compares all three playbacks with
 captures of `DBSIM` reading the tapes itself. The tests use the same live
-preferences, `KEYJOY.CFG` and no joystick. Tab and Enter acknowledge end
-dialogs so an early death does not leave the game waiting for a recorded
-click on a different screen.
+preferences and `KEYJOY.CFG` with no joystick detected. Tab and Enter
+dismiss the final dialogs. Otherwise, an early death can leave the game
+waiting for a recorded click on a different screen.
 
 | Playback | Last tick | Records read | Simulation units | Ending |
 | --- | ---: | ---: | ---: | --- |

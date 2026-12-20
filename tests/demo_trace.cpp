@@ -30,6 +30,8 @@ void run(resource_store const &resources, replay_tape const &tape,
          bool wide_fov = false) {
   auto start = prepare_demo(tape, options);
   demo_playback demo{tape};
+  // These reference traces were captured with no joystick in Win95.
+  demo.controller = {};
   mission_probe probe;
   probe.tick = [&](mission_scene const &scene, mission_runtime &world,
                    device_input const &input, bool ended, int alert){
@@ -70,6 +72,50 @@ void run(resource_store const &resources, replay_tape const &tape,
                start.flags, ticks, {}, nullptr, start.options, prefs, {}, false,
                0, &demo, &probe);
   if(lunar && !message_seen) throw std::runtime_error{"missing DEMO3 jamming notice"};
+}
+// Exercise the normal player without a physical joystick. The original Win95
+// runs with a recognised stick take a different route through both battles.
+void verify_recorded_controller(resource_store const &resources) {
+  window display{1, earthsiege2::headless_mode()};
+  for(int number : {1, 2}) {
+    auto path = resources.loose_file("tapes/demo" + std::to_string(number) + ".tap");
+    auto tape = read_replay(read_file(path));
+    auto start = prepare_demo(tape, earthsiege2::default_options());
+    demo_playback demo{tape};
+    mission_probe probe;
+    auto const last = number == 1 ? 513u : 131u;
+    unsigned checks{0};
+    probe.tick = [&](mission_scene const &, mission_runtime &world, device_input const &input, bool, int){
+      auto check = [&](bool ok, char const *what){
+        if(!ok) throw std::runtime_error{what};
+        ++checks;
+      };
+      auto &combat = world.combat();
+      auto target = combat.unit(world.player()).target;
+      if(number == 2) {
+        if(world.tick_count() == 131) check(target == 32, "DEMO2 failed to select its first target");
+        return;
+      }
+      switch(world.tick_count()) {
+      case 342: check(input.buttons[1] && target == -1, "DEMO1 target button"); break;
+      case 343: check(target == 44, "DEMO1 failed to target the Ramses"); break;
+      case 448: check(!combat.unit(44).destroyed, "DEMO1 premature kill"); break;
+      case 449: check(combat.unit(44).destroyed, "DEMO1 Ramses survived"); break;
+      case 512: check(!combat.unit(45).waiting && combat.unit(38).waiting, "DEMO1 drop timing"); break;
+      case 513:
+        check(!combat.unit(38).waiting && !combat.unit(39).waiting && !combat.unit(40).waiting,
+              "DEMO1 ridge group missing");
+        break;
+      }
+    };
+    display.post_event({.type = earthsiege2::event_type::key_down, .key = GLFW_KEY_LEFT_ALT});
+    display.post_event({.type = earthsiege2::event_type::key_down, .key = GLFW_KEY_TAB, .modifiers = GLFW_MOD_ALT});
+    display.post_event({.type = earthsiege2::event_type::focus, .focused = false});
+    display.post_event({.type = earthsiege2::event_type::focus, .focused = true});
+    play_mission(display, resources, start.script, start.squad.members, start.flags, last, {}, nullptr,
+                 start.options, {}, {}, false, 0, &demo, &probe);
+    if(checks != (number == 1 ? 6u : 1u)) throw std::runtime_error{"interrupted demo"};
+  }
 }
 void verify(resource_store const &resources,
             std::filesystem::path const &path, bool redux, bool wide_fov) {
@@ -191,8 +237,10 @@ int main(int argc, char **argv) try {
                              "tape, live preferences, ticks, output"};
   }
   resource_store resources{argv[1]};
-  // The original captures have no live joystick. Keep the exclusion across
-  // joystick subsystem restarts between the separate demo cases.
+  if(argc == 3 && std::string_view{argv[2]} == "--recorded-controller") {
+    verify_recorded_controller(resources);
+    return EXIT_SUCCESS;
+  }
   if(argc == 3 || redux) {
     verify(resources, argv[2], redux, wide_fov);
     return EXIT_SUCCESS;

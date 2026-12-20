@@ -39,6 +39,7 @@ auto run(int argc, char **argv)->int {
   bool inspect{false};
   bool preview{false};
   bool paced{false};
+  bool demo_no_joystick{false};
   shell_run_options options;
   options.manual = assets / "manual/index.html";
   for(int i{1}; i < argc; ++i) {
@@ -69,6 +70,8 @@ auto run(int argc, char **argv)->int {
       screenshot = next();
     } else if(argument == "--demo") {
       demo_path = next();
+    } else if(argument == "--demo-no-joystick") {
+      demo_no_joystick = true;
     } else if(argument == "--paced") {
       paced = true;
     } else if(argument == "--script") {
@@ -99,6 +102,7 @@ auto run(int argc, char **argv)->int {
              "(automation)\n  --screenshot FILE Save the final canvas as a PPM\n  --script FILE     Inspect "
              "a compiled original mission (script.dat)\n  --squad FILE      Run with its player.mec squad\n  "
              "--demo N|FILE     Play built-in demo 1, 2 or 3, or a TAP file\n  "
+             "--demo-no-joystick  Reproduce playback without a joystick in --demo\n  "
              "--paced           Play --demo at recorded speed\n  "
              "--preview         Use the free-camera inspection view\n  "
              "--inspect         List the effective archive resources\n  --save-dir PATH   Override the "
@@ -109,6 +113,9 @@ auto run(int argc, char **argv)->int {
     } else {
       throw std::runtime_error{"unknown option: " + argument};
     }
+  }
+  if(demo_no_joystick && demo_path.empty()) {
+    throw std::runtime_error{"--demo-no-joystick requires --demo"};
   }
   if(paced && demo_path.empty()) {
     throw std::runtime_error{"--paced requires --demo"};
@@ -144,6 +151,7 @@ auto run(int argc, char **argv)->int {
     auto start = prepare_demo(tape, load_options(prefs));
     demo_playback demo{tape};
     demo.paced = paced;
+    if(demo_no_joystick) demo.controller = {};
     play_mission(display, resources, start.script, start.squad.members, start.flags, frames, screenshot,
                  &audio, start.options, prefs, {}, options.developer, 0, &demo);
     return EXIT_SUCCESS;

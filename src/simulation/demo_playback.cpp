@@ -19,6 +19,19 @@ auto prepare_demo(replay_tape const &t, game_options const &live)->demo_start {
   }
   return start;
 }
+demo_playback::demo_playback(replay_tape const &tape) : player{tape} {
+  // DBSIM counts a primary slot even when its device query fails. In that
+  // case both the button count and the optional controls are zero.
+  binary_reader caps{tape.capabilities};
+  auto const slots = caps.integer<uint16_t>();
+  auto const buttons = std::min<int>(8, caps.integer<uint16_t>());
+  bool const throttle = caps.integer<uint8_t>() != 0;
+  bool const rudder = caps.integer<uint8_t>() != 0;
+  bool const hat = (caps.integer<uint8_t>() & 0x10) != 0;
+  if(slots && (buttons || throttle || rudder || hat)) {
+    controller = {true, buttons, throttle, rudder, hat};
+  }
+}
 auto demo_playback::poll(bool backturn, input_latch latch)->device_input {
   if(stopped()) {
     return {};

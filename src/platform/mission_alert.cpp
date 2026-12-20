@@ -1,4 +1,5 @@
 #include "mission_alert.h"
+#include "demo_input.h"
 #include "render/mission_canvas.h"
 namespace earthsiege2 {
 auto show_mission_alert(window &display, alert_art const &art, framebuffer const &background,
@@ -33,7 +34,7 @@ auto show_mission_alert(window &display, alert_art const &art, framebuffer const
     window_event event;
     while(display.poll(event)) {
       if(demo) {
-        if(event.type == event_type::close || event.type == event_type::key_down) {
+        if(cancels_demo(event)) {
           demo->cancel();
         }
         continue;

@@ -30,6 +30,9 @@ above the crosshair and the ridge behind it.
 - HERCs, structures and their moving parts keep their detailed models ten times
   as far away. You can adjust that distance separately. Neither setting affects
   the simulation or the timing of a recorded demo.
+- [Demos](#recorded-demos) use the joystick settings saved on the tape. You
+  can watch the same battle on a laptop or a machine with a flight stick,
+  and Alt+Tab leaves the replay running.
 - Redux has its own save directory. You can play both editions side by side.
 
 | Option | Effect |
@@ -778,8 +781,10 @@ scouting flight and play it at its recorded simulation speed, run
 
 Choose `1` for the Apocalypse escort or `2` for the Ogre base defence.
 Numbers use the tapes from the selected game directory. You can also pass
-`--demo path/to/recording.tap`. A key stops the replay. A demo started from
-the menu returns there. Direct playback exits the program.
+`--demo path/to/recording.tap`. Press Escape, Space or another unmodified
+key to stop. A demo started from the menu returns there. Direct playback
+exits the program. You can switch windows while a demo plays, including
+when a dialog is open.
 
 Without `--paced` playback runs as fast as the machine allows. Both modes
 accept `--frames` and `--screenshot`. For instance, to compare a specific
@@ -790,13 +795,14 @@ campaigns and preferences alone. Controls, commands, mouse events and simulation
 deltas come from the tape. Dialogs share its input cursor without advancing
 the mission clock. Timed playback adds up the world updates at 2,048 units per
 second and waits for each deadline. It keeps every input if the host falls
-behind. This gives about 1m58s, 2m08s and 6m24s of gameplay respectively with
-the reference settings. Loading and dialogs take extra time. For side-by-side
-footage, line up the first moving frames. DEMO3 runs through the recorded exit
-in both versions.
+behind. Allow about 1m31s for the escort, 3m53s for the base defence and
+6m24s for the lunar flight, plus loading and dialogs.
 
-DEMO2 runs longer on unmodified Windows v1.1. At tick 670 an AI gunner
-aims at a destroyed building and tries to read a component with index -1.
-C++ aims at the building origin. That changes the rest of the battle.
-See the [demo timings](docs/MISSION_RUNTIME.md#recorded-demos) for both
-runs and the point where they diverge.
+The pilot uses joystick button 2 to select targets. In the Windows game
+a failed joystick check can erase that binding. In the escort, the first
+Ramses then survives and the ridge stays empty. Redux uses the controller
+saved on the tape for both VIEW DEMO and `--demo`. To match a Windows
+recording made without a joystick, run
+`./build/earthsiege2 --demo 1 --paced --demo-no-joystick`.
+See [the two sets of timings](docs/MISSION_RUNTIME.md#recorded-demos)
+for details.

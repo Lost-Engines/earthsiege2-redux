@@ -29,10 +29,11 @@ class demo_playback {
   bool cancelled{false};
 
 public:
+  joystick_capabilities controller;
   bool paced{false};
   std::function<void(uint16_t)> command;
   std::function<void(recorded_mouse const &)> mouse;
-  explicit demo_playback(replay_tape const &tape) : player{tape} {}
+  explicit demo_playback(replay_tape const &tape);
   auto poll(bool backturn, input_latch latch)->device_input;
   void cancel() {
     cancelled = true;

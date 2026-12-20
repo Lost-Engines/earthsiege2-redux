@@ -1,4 +1,5 @@
 #include "mission_preferences.h"
+#include "demo_input.h"
 #include "render/mission_canvas.h"
 namespace earthsiege2 {
 void show_mission_preferences(window &display, resource_store const &resources, game_options &options,
@@ -58,7 +59,7 @@ void show_mission_preferences(window &display, resource_store const &resources, 
     window_event event;
     while(display.poll(event)) {
       if(demo) {
-        if(event.type == event_type::close || event.type == event_type::key_down) {
+        if(cancels_demo(event)) {
           demo->cancel();
         }
         continue;

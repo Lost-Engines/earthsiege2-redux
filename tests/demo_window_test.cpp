@@ -26,6 +26,17 @@ int run_test(int argc, char **argv) try {
   tape.frames.push_back(record);
   record.mouse = {{20, 30, 1, 150}};
   tape.frames.push_back(record);
+  auto switch_window = [&]{
+    display.post_event({.type = event_type::key_down, .key = GLFW_KEY_LEFT_ALT});
+    display.post_event({.type = event_type::key_down, .key = GLFW_KEY_TAB, .modifiers = GLFW_MOD_ALT});
+    display.post_event({.type = event_type::focus, .focused = false});
+    display.post_event({.type = event_type::key_up, .key = GLFW_KEY_LEFT_ALT});
+    display.post_event({.type = event_type::focus, .focused = true});
+    display.post_event({.type = event_type::key_down, .key = GLFW_KEY_LEFT_SUPER});
+    display.post_event({.type = event_type::key_down, .key = GLFW_KEY_TAB, .modifiers = GLFW_MOD_SUPER});
+    display.post_event({.type = event_type::key_up, .key = GLFW_KEY_LEFT_SUPER});
+  };
+  switch_window();
   demo_playback demo{tape};
   demo.mouse = [&](recorded_mouse const &){++outer_events;};
   auto answer = show_mission_alert(
@@ -58,6 +69,7 @@ int run_test(int argc, char **argv) try {
   record.command = 1;
   prefs.frames.push_back(record);
   prefs.frames.push_back(record);
+  switch_window();
   demo_playback settings{prefs};
   auto options = default_options();
   int applies{0};
