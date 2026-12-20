@@ -23,7 +23,7 @@ void overlay_panel(framebuffer &image, framebuffer const &layer) {
 }
 
 void slide_cockpit(framebuffer &image, framebuffer const &from, framebuffer const &to,
-                   int dx, int dy, int moved) {
+                   int dx, int dy, int moved, int travel_pixels) {
   int w = image.width(), h = image.height();
   int travel = std::abs(dx ? dx : dy);
   if(!travel || from.width() != w || from.height() != h || to.width() != w || to.height() != h)
@@ -33,7 +33,7 @@ void slide_cockpit(framebuffer &image, framebuffer const &from, framebuffer cons
   auto panel = viewport::fit(w, h, 640, 480, false);
   int extent = dx ? w : h;
   int span = dx ? panel.width * travel / 640 : panel.height * travel / 480;
-  span = std::min(span, extent);
+  span = std::min(travel_pixels < 0 ? span : travel_pixels, extent);
   int progress = std::clamp(moved, 0, travel);
   bool reverse = dx < 0 || dy < 0;
   if(reverse) progress = travel - progress;
@@ -61,25 +61,55 @@ void mission_canvas::reset(render_size size) {
 }
 
 auto mission_canvas::begin(scene_view view, render_size size, display_settings const &settings,
-                           int cockpit_view, int window_y)->scene_view {
+                           int cockpit_view, int window_y, int sight_y)->scene_view {
   auto [w, h] = size;
   reset(size);
   image.clear();
   mode = cockpit_view;
   scroll = window_y;
   rendered = true;
-  auto panel = viewport::fit(w, h, 640, 480, false);
-  if(columns.size() != size_t(w) || rows.size() != size_t(h)) {
-    columns.resize(w);
-    rows.resize(h);
-    for(int x = 0; x < w; ++x) columns[x] = int(std::floor(double(x - panel.x) * 640 / panel.width));
-    for(int y = 0; y < h; ++y) rows[y] = int(std::floor(double(y - panel.y) * 480 / panel.height));
-  }
+  auto const base = viewport::fit(w, h, 640, 480, false);
+  auto panel = base;
   auto &lens = view.projection;
   double const scale = std::min(w / 640., h / 480.);
-  lens.focal_pixels = std::max(1, int(std::lround((1 << lens.perspective_shift) * scale)));
-  lens.centre = {panel.x + int(std::lround(lens.centre[0] * scale)),
-                 panel.y + int(std::lround((lens.centre[1] - scroll) * scale))};
+  lens.focal_pixels = std::max(1, int(std::lround((1 << lens.perspective_shift) * scale * settings.zoom)));
+  surround = mode < 4 && settings.zoom < 1;
+  if(surround) {
+    // Anchor the panorama at the forward gunsight, even on the Razor,
+    // whose sight is below the middle of the screen. Glances move only
+    // far enough to bring the selected page into view.
+    panel.width = std::max(1, int(std::lround(640 * scale * settings.zoom)));
+    panel.height = std::max(1, int(std::lround(480 * scale * settings.zoom)));
+    panel.x = (w - panel.width) / 2;
+    int const anchor = int(std::lround(sight_y * scale));
+    panel.y += std::clamp(anchor - int(std::lround(sight_y * panel.height / 480.)), 0, base.height - panel.height);
+    if(mode == 2) panel.x += std::min(w - panel.width - panel.x, panel.width);
+    if(mode == 3) panel.x -= std::min(panel.x, panel.width);
+    if(mode == 1) {
+      int down = int(std::lround(view.canvas_origin[1] * 2 * panel.height / 480.));
+      panel.y += std::min(h - panel.height - panel.y, down);
+    }
+    lens.centre = {panel.x + int(std::lround(lens.centre[0] * panel.width / 640.)),
+                   panel.y + int(std::lround((lens.centre[1] - scroll) * panel.height / 480.))};
+  } else {
+    lens.centre = {panel.x + int(std::lround(lens.centre[0] * scale)),
+                   panel.y + int(std::lround((lens.centre[1] - scroll) * scale))};
+    // Keep looking through the same side window or the Razor's lower
+    // glass when a narrow lens magnifies the view.
+    if(settings.zoom > 1 && mode < 4) {
+      for(int axis = 0; axis < 2; ++axis)
+        lens.centre[axis] -= int(std::lround(2 * view.canvas_origin[axis] * scale * (settings.zoom - 1)));
+    }
+  }
+  if(columns.size() != size_t(w) || area.x != panel.x || area.width != panel.width) {
+    columns.resize(w);
+    for(int x = 0; x < w; ++x) columns[x] = int(std::floor(double(x - panel.x) * 640 / panel.width));
+  }
+  if(rows.size() != size_t(h) || area.y != panel.y || area.height != panel.height) {
+    rows.resize(h);
+    for(int y = 0; y < h; ++y) rows[y] = int(std::floor(double(y - panel.y) * 480 / panel.height));
+  }
+  area = panel;
   view.bounds = image.clip();
   view.lod_multiplier = settings.lod;
   view.cutoff_multiplier = settings.cutoff;
@@ -88,7 +118,6 @@ auto mission_canvas::begin(scene_view view, render_size size, display_settings c
 }
 
 void mission_canvas::backdrop(framebuffer &native, cockpit_renderer const &cockpit) const {
-  auto area = viewport::fit(image.width(), image.height(), 640, 480, false);
   auto pixels = native.pixels();
   auto world = image.pixels();
   int const width = image.width(), height = image.height();
@@ -105,8 +134,13 @@ void mission_canvas::backdrop(framebuffer &native, cockpit_renderer const &cockp
   native.begin_overlay();
 }
 
-void mission_canvas::composite(framebuffer const &native, cockpit_renderer const &cockpit) {
-  auto area = viewport::fit(image.width(), image.height(), 640, 480, false);
+void mission_canvas::composite(framebuffer const &native, cockpit_renderer const &cockpit,
+                               framebuffer const *forward, framebuffer const *lower) {
+  if(pulled_back()) {
+    composite_surround(native, cockpit, forward, lower);
+    return;
+  }
+  if(!rendered) area = viewport::fit(image.width(), image.height(), 640, 480, false);
   auto pixels = image.pixels();
   auto ink = native.coverage();
   auto panel = native.pixels();
@@ -167,6 +201,51 @@ void mission_canvas::composite(framebuffer const &native, cockpit_renderer const
           auto const &art = cockpit.canopy(mode == 1 ? 1 : side);
           row[x] = art.pixels[line * 640 + (mode == 1 ? std::clamp(px, 0, 639) : side == 3 ? 639 - sx : sx)];
         }
+      }
+    }
+  }
+}
+
+// HB0, HB1 and the two orientations of HB2 form a single cross-shaped
+// panorama. The native view already includes shake, the adjacent pages do not.
+void mission_canvas::composite_surround(framebuffer const &native, cockpit_renderer const &cockpit,
+                                        framebuffer const *forward, framebuffer const *lower) {
+  auto const &views = cockpit.layout().views;
+  int const ox = 2 * views[mode].origin[0], oy = 2 * views[mode].origin[1];
+  int const sight = 2 * views[0].centre[1];
+  auto const ink = native.coverage();
+  auto const panel = native.pixels();
+  auto pixels = image.pixels();
+  int const width = image.width();
+  for(int y = 0; y < image.height(); ++y) {
+    auto row = pixels.subspan(size_t(y) * width, width);
+    int const py = rows[y], sy = py + scroll;
+    int const line = sy + oy;
+    double const roof_scale = line < 0 ? double(sight) / (sight - line) : 1;
+    for(int x = 0; x < width; ++x) {
+      int const px = columns[x];
+      if(px >= 0 && px < 640 && py >= 0 && py < 480 && sy >= 0 && sy < 480) {
+        int i = sy * 640 + px;
+        if(ink.empty() || ink[i] || !cockpit.regions(mode).all[i]) row[x] = panel[py * 640 + px];
+        continue;
+      }
+
+      int sx = std::clamp(px + ox, -640, 1279);
+      if(line < 0) {
+        // Trace each ray back to the top of the canopy to continue its struts.
+        sx = 320 + int(std::floor((sx - 320) * roof_scale));
+      }
+      int const page = line >= 480 ? 1 : sx < 0 ? 3 : sx >= 640 ? 2 : 0;
+      sx = std::clamp(sx - 2 * views[page].origin[0], 0, 639);
+      int const local_y = line - 2 * views[page].origin[1];
+      int const offset = std::clamp(local_y, 0, 479) * 640;
+      int const i = offset + sx;
+      auto const *adjacent = page == 0 ? forward : page == 1 ? lower : nullptr;
+      if(page != mode && adjacent && local_y >= 0 && local_y < 480 && px + ox >= 0 && px + ox < 640 &&
+         (!cockpit.regions(page).all[i] || (!adjacent->coverage().empty() && adjacent->coverage()[i]))) {
+        row[x] = adjacent->pixels()[i];
+      } else if(!cockpit.regions(page).all[i] || local_y >= 480) {
+        row[x] = cockpit.canopy(page).pixels[offset + (page == 3 ? 639 - sx : sx)];
       }
     }
   }

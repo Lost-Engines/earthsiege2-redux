@@ -26,7 +26,8 @@ namespace {
 using observer = std::function<void(fixture::mission_snapshot const &)>;
 void run(resource_store const &resources, replay_tape const &tape,
          game_options const &options, unsigned ticks,
-         std::filesystem::path const &prefs, observer const &observe, bool lunar = false, bool redux = false) {
+         std::filesystem::path const &prefs, observer const &observe, bool lunar = false, bool redux = false,
+         bool wide_fov = false) {
   auto start = prepare_demo(tape, options);
   demo_playback demo{tape};
   mission_probe probe;
@@ -50,17 +51,20 @@ void run(resource_store const &resources, replay_tape const &tape,
       if(tick < 185 || tick > 205) return;
       int ink = 0;
       int const margin = (frame.width() - 640) / 2;
-      for(int y = 201; y < 218; ++y) {
-        for(int x = 206 + margin; x < 435 + margin; ++x) {
+      // At 90 degrees the Razor panel occupies 400 x 300 pixels, with
+      // the sight still at y=292. Sample inside the scaled border.
+      for(int y = wide_fov ? 236 : 201; y < (wide_fov ? 246 : 218); ++y) {
+        for(int x = margin + (wide_fov ? 249 : 206); x < margin + (wide_fov ? 392 : 435); ++x) {
           auto colour = palette.colours[frame.pixels()[y * frame.width() + x]];
           if((colour & 0xffffff) == 0xc00000) ++ink;
         }
       }
-      if(ink > 80) message_seen = true;
+      if(ink > (wide_fov ? 30 : 80)) message_seen = true;
     };
   }
   std::optional<earthsiege2::display_settings> settings;
   if(redux) settings.emplace().resolution = earthsiege2::render_size{854, 480};
+  if(wide_fov) settings->zoom = earthsiege2::display_settings::fov_zoom("90");
   window display{1, earthsiege2::headless_mode(), settings};
   play_mission(display, resources, start.script, start.squad.members,
                start.flags, ticks, {}, nullptr, start.options, prefs, {}, false,
@@ -68,7 +72,7 @@ void run(resource_store const &resources, replay_tape const &tape,
   if(lunar && !message_seen) throw std::runtime_error{"missing DEMO3 jamming notice"};
 }
 void verify(resource_store const &resources,
-            std::filesystem::path const &path, bool redux) {
+            std::filesystem::path const &path, bool redux, bool wide_fov) {
   auto data = read_file(path);
   binary_reader file{data, "original demo playback"};
   auto magic = file.take(8);
@@ -165,7 +169,7 @@ void verify(resource_store const &resources,
           }
           ++checked;
           ++snapshots;
-        }, tape_name == "tapes/demo3.tap", redux);
+        }, tape_name == "tapes/demo3.tap", redux, wide_fov);
     if(checked != rows) {
       file.fail(name + " missing snapshots");
     }
@@ -180,7 +184,8 @@ void verify(resource_store const &resources,
 }
 } // anonymous namespace
 int main(int argc, char **argv) try {
-  bool const redux = argc == 4 && std::string_view{argv[3]} == "--redux";
+  bool const wide_fov = argc == 4 && std::string_view{argv[3]} == "--redux-fov";
+  bool const redux = wide_fov || (argc == 4 && std::string_view{argv[3]} == "--redux");
   if(argc != 3 && argc != 6 && !redux) {
     throw std::runtime_error{"expected resources and fixture, or resources, "
                              "tape, live preferences, ticks, output"};
@@ -189,7 +194,7 @@ int main(int argc, char **argv) try {
   // The original captures have no live joystick. Keep the exclusion across
   // joystick subsystem restarts between the separate demo cases.
   if(argc == 3 || redux) {
-    verify(resources, argv[2], redux);
+    verify(resources, argv[2], redux, wide_fov);
     return EXIT_SUCCESS;
   }
   auto tape = read_replay(read_file(argv[2]));

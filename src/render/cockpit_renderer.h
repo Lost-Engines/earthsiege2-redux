@@ -43,7 +43,9 @@ public:
   }
   auto projection(int view = 0) const->camera_projection;
   auto viewport(int view = 0) const->rectangle;
-  void target(framebuffer &frame, hud_target_input input, int view = 0, int projection_y = 0) const;
+  void target(framebuffer &frame, hud_target_input input, int view = 0, int projection_y = 0,
+              double zoom = 1) const;
+  auto page_at(int view, std::array<int, 2> &point) const->int;
   void backdrop(framebuffer &frame, int view = 0) const;
   void paint(framebuffer &frame, cockpit_values const &values, int view = 0) const;
   void scroll(framebuffer &frame, int offset, int view = 0) const;

@@ -1,5 +1,6 @@
 #include "cockpit_renderer.h"
 #include <algorithm>
+#include <cmath>
 namespace earthsiege2 {
 auto draw_energy_meter(framebuffer &frame, rectangle r, int value, int range, bool repaint,
                        std::array<uint8_t, 3> colours)->int {
@@ -98,6 +99,20 @@ auto cockpit_renderer::draw(framebuffer &frame, palette const &world, cockpit_va
   paint(frame, v, view);
   return colours;
 }
+// Resolve a click in the extended cockpit to its authored VUE page.
+// The six rows where the forward and lower panels meet belong to the
+// active page so that both return strips remain accessible.
+auto cockpit_renderer::page_at(int view, std::array<int, 2> &point) const->int {
+  auto const &pages = layout_.views;
+  int x = point[0] + 2 * pages[view].origin[0];
+  int y = point[1] + 2 * pages[view].origin[1];
+  int page = y >= (view == 1 ? 2 * pages[1].origin[1] : 480) ? 1 : x < 0 ? 3 : x >= 640 ? 2 : 0;
+  x -= 2 * pages[page].origin[0];
+  y -= 2 * pages[page].origin[1];
+  if(x < 0 || x >= 640 || y < 0 || y >= 480) return -1;
+  point = {x, y};
+  return page;
+}
 void cockpit_renderer::backdrop(framebuffer &frame, int view) const {
   frame.clip({0, 0, 639, 479});
   // Startup blits HB1 before HB0. The native bitmap blitter skips colour 0,
@@ -159,8 +174,12 @@ void cockpit_renderer::paint(framebuffer &frame, cockpit_values const &v, int vi
   frame.image(hud.at(11), bar_x, bar_y - 4, true);
   frame.image(hud.at(std::abs(int(v.twist)) > 299 ? 12 : 13), left, bar_y, true);
 }
-void cockpit_renderer::target(framebuffer &frame, hud_target_input input, int view, int projection_y) const {
+void cockpit_renderer::target(framebuffer &frame, hud_target_input input, int view, int projection_y,
+                              double zoom) const {
   input.projection = projection(view);
+  // Wide views scale the dashboard with the world. A narrower lens zooms
+  // through stationary glass, so the target moves within the native HUD.
+  if(zoom > 1) input.projection.focal_pixels = int(std::lround((1 << input.projection.perspective_shift) * zoom));
   input.projection.centre[1] += projection_y;
   input.reticle = layout_.point(1136);
   input.area = layout_.rect(1148);

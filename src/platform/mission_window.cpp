@@ -1,5 +1,6 @@
 #include "mission_window.h"
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <iostream>
 #include <utility>
@@ -37,9 +38,12 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   bool recorded_input = demo || (probe && probe->input);
   auto write_preferences = demo ? std::filesystem::path{} : preferences_file;
   cockpit_motion motion;
+  mission_canvas canvas;
+  double const zoom = display.settings() ? display.settings()->zoom : 1.;
   std::array<int, 2> recorded_pointer{};
   auto pointer_position{[&]{
-    auto p = demo ? recorded_pointer : display.pointer_position();
+    auto const *panel = canvas.pulled_back() ? &canvas.controls() : nullptr;
+    auto p = demo ? recorded_pointer : display.pointer_position(panel);
     p[1] += motion.window_y;
     return p;
   }};
@@ -201,7 +205,24 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   // The original cockpit buffer has 640 visible columns in a 1280-byte row.
   // Writes just beyond the view land in padding, not the next visible row.
   framebuffer frame{640, 480, 1280};
-  mission_canvas canvas;
+  // Widening the view exposes the neighbouring instruments. Keep their
+  // unscrolled layers separate from the active view's backing surface.
+  std::optional<framebuffer> forward, lower;
+  if(zoom < 1) {
+    cockpit.backdrop(forward.emplace(640, 480, 1280));
+    cockpit.backdrop(lower.emplace(640, 480, 1280), 1);
+  }
+  auto composite = [&](framebuffer const &source, bool captions = true){
+    if(!display.settings()) return;
+    canvas.composite(source, cockpit, forward ? &*forward : nullptr, lower ? &*lower : nullptr);
+    // Radio and training text stays at the same size throughout a glance.
+    if(canvas.pulled_back() && captions && radio.port.shown) {
+      framebuffer layer;
+      layer.begin_overlay();
+      radio.draw_caption(layer, cockpit.layout());
+      overlay_panel(canvas.surface(), layer);
+    }
+  };
   framebuffer mfd_saved;
   framebuffer frame_without_caption;
   framebuffer backing_frame;
@@ -277,8 +298,11 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   auto painted_shields = shield_levels();
   auto draw_world = [&](int mode){
     if(auto const &settings = display.settings()) {
-      auto high = canvas.begin(view, display.render_dimensions(), *settings, mode, mode == 4 ? 0 : motion.window_y);
-      visuals.draw(canvas.surface(), renderer, scene, world, high);
+      auto high = canvas.begin(view, display.render_dimensions(), *settings, mode,
+                               mode == 4 ? 0 : motion.window_y, cockpit.projection().centre[1]);
+      // A ground vehicle's map normally hides the entire world. Drawing
+      // the exposed glass above it must not trigger a weapon update.
+      visuals.draw(canvas.surface(), renderer, scene, world, high, view.bounds.bottom > 0);
       canvas.backdrop(frame, cockpit);
     } else {
       if(view.regions) frame.mask(view.regions->polygons);
@@ -332,7 +356,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     sound_eye.translation = view.position;
     sounds.camera(sound_eye);
     view.regions = active_view == 4 ? nullptr : &cockpit.regions(active_view);
-    if(active_view != 4 && view.bounds.bottom > 0) {
+    if(active_view != 4 && (view.bounds.bottom > 0 || zoom < 1)) {
       draw_world(active_view);
     } else if(active_view != 4) {
       frame.clear();
@@ -431,44 +455,29 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
                              h.health.shields.balance, true);
     }
     colours = cockpit_colours.colours(motion.impact);
-    cockpit.paint(frame,
-                  {int(h.power.pool) * 1024 / 10000, panels.shields[0], panels.shields[1], painted_throttle,
-                   int16_t(panels.heading), world.pilot().turret().twist, panels.hud_dark},
-                  active_view);
-    if(active_view == 1) {
-      hdd.draw(frame, presentation_time(),
+    cockpit_values const gauges{int(h.power.pool) * 1024 / 10000, panels.shields[0], panels.shields[1],
+                                painted_throttle, int16_t(panels.heading), world.pilot().turret().twist,
+                                panels.hud_dark};
+    cockpit.paint(frame, gauges, active_view);
+    if(active_view == 1 || canvas.pulled_back()) {
+      auto &map = active_view == 1 ? frame : *lower;
+      if(active_view != 1) {
+        map.begin_overlay();
+        cockpit.paint(map, gauges, 1);
+      }
+      hdd.draw(map, presentation_time(),
                gunsight.marker.present ? std::optional{gunsight.marker.position} : std::nullopt);
-      return;
     }
+    if(active_view != 0 && !canvas.pulled_back()) return;
+    auto &dash = active_view == 0 ? frame : *forward;
     if(active_view != 0) {
-      return;
+      dash.begin_overlay();
+      cockpit.paint(dash, gauges);
     }
     update_scanner(instruments.scanner, self, world.combat().ordered_units());
     instruments.scanner.passive_button = passive_button;
-    int range = self.target < 0 ? 0 : combat_distance(self, world.combat().unit(self.target));
-    instruments.console(frame, cockpit.layout(), h, world.combat().catalog, range, razor, panels.rows, painted_weapons);
-    if(panels.mfd_ready) {
-      mfd.synchronize(h.power.selected >= 0 && ammunition_kind(h.weapons.at(h.power.selected),
-                                                               world.combat().catalog.projectiles) == 3);
-    }
-    auto &ordnance{world.ordnance()};
-    mfd.missile.tracked = ordnance.missile().has_value();
-    mfd.missile.live = ordnance.missile_live();
-    mfd.missile.strike = ordnance.missile_strike;
-    mfd.missile.locked = h.power.lamp;
-    int missiles{0};
-    for(auto const &w : h.weapons) {
-      if(ammunition_kind(w, world.combat().catalog.projectiles) != 5) {
-        missiles += w.rounds;
-      }
-    }
-    mfd.missile.ammunition = missiles != 0;
-    if(mfd.missile.live) {
-      auto const &round{std::get<rocket_state>(ordnance.entry(*ordnance.missile()).state)};
-      mfd.missile.position = round.position;
-      mfd.missile.angles = round.angles;
-    }
-    mfd.target_component = world.target_component();
+    instruments.console(dash, cockpit.layout(), h, world.combat().catalog, weapon_range, razor, panels.rows,
+                        painted_weapons);
     auto mfd_area = cockpit.layout().rect(952);
     auto copy_panel{[&](framebuffer const &source, framebuffer &dest){
       for(int y = mfd_area.top; y <= mfd_area.bottom; ++y) {
@@ -477,72 +486,113 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
         }
       }
     }};
-    // The MFD owns a clip region matching the scaled GAU panel. Its chrome
-    // bitmap extends one pixel beyond the right and bottom of that region.
-    auto mfd_clip = frame.clip();
-    frame.clip({std::max(mfd_clip.left, mfd_area.left), std::max(mfd_clip.top, mfd_area.top),
-                std::min(mfd_clip.right, mfd_area.right), std::min(mfd_clip.bottom, mfd_area.bottom)});
-    // Keyboard activation repaints the button after the current panel pass.
-    // A pointer press has its own lifetime, ending on release.
-    int pressed = mfd_pressed >= 0 ? mfd_pressed : mfd_painted;
-    if(coarse >= mfd_deadline || (mfd_key == 9 && mfd.mode() != 3) || (mfd_key == 7 && mfd.mode() != 4)) {
-      mfd_key = -1;
-    }
-    mfd_painted = mfd_key;
-    bool const transmission = !panels.mfd_blocked && radio.transmission().image && !mfd.holds_missile();
-    // A radio picture redraws every tick. The scanner surround is installed
-    // only on return to that page. During a shake its blit is clipped to the
-    // translated display window, leaving the previous pixels above the clip.
-    auto &offset = instruments.scanner.backdrop_offset;
-    if(changed || mfd_saved_mode != mfd.mode() || panels.mfd_blocked || transmission) {
-      offset = 0;
-    } else if(mfd_showing_radio && mfd.mode() == 3) {
-      offset = motion.window_y;
-    }
-    mfd_showing_radio = transmission;
-    if(panels.mfd_blocked) {
-      if(mfd_saved_mode == mfd.mode()) {
-        copy_panel(mfd_saved, frame);
-      } else if(mfd.mode() == 3) {
-        instruments.draw_scanner(frame, cockpit.layout(), 0, pressed, 0);
-      } else {
+    if(active_view == 0) {
+      if(panels.mfd_ready) {
+        mfd.synchronize(h.power.selected >= 0 && ammunition_kind(h.weapons.at(h.power.selected),
+                                                                 world.combat().catalog.projectiles) == 3);
+      }
+      auto &ordnance{world.ordnance()};
+      mfd.missile.tracked = ordnance.missile().has_value();
+      mfd.missile.live = ordnance.missile_live();
+      mfd.missile.strike = ordnance.missile_strike;
+      mfd.missile.locked = h.power.lamp;
+      int missiles{0};
+      for(auto const &w : h.weapons) {
+        if(ammunition_kind(w, world.combat().catalog.projectiles) != 5) {
+          missiles += w.rounds;
+        }
+      }
+      mfd.missile.ammunition = missiles != 0;
+      if(mfd.missile.live) {
+        auto const &round{std::get<rocket_state>(ordnance.entry(*ordnance.missile()).state)};
+        mfd.missile.position = round.position;
+        mfd.missile.angles = round.angles;
+      }
+      mfd.target_component = world.target_component();
+      // The MFD owns a clip region matching the scaled GAU panel. Its chrome
+      // bitmap extends one pixel beyond the right and bottom of that region.
+      auto mfd_clip = frame.clip();
+      frame.clip({std::max(mfd_clip.left, mfd_area.left), std::max(mfd_clip.top, mfd_area.top),
+                  std::min(mfd_clip.right, mfd_area.right), std::min(mfd_clip.bottom, mfd_area.bottom)});
+      // Keyboard activation repaints the button after the current panel pass.
+      // A pointer press has its own lifetime, ending on release.
+      int pressed = mfd_pressed >= 0 ? mfd_pressed : mfd_painted;
+      if(coarse >= mfd_deadline || (mfd_key == 9 && mfd.mode() != 3) || (mfd_key == 7 && mfd.mode() != 4)) {
+        mfd_key = -1;
+      }
+      mfd_painted = mfd_key;
+      bool const transmission = !panels.mfd_blocked && radio.transmission().image && !mfd.holds_missile();
+      // A radio picture redraws every tick. The scanner surround is installed
+      // only on return to that page. During a shake its blit is clipped to the
+      // translated display window, leaving the previous pixels above the clip.
+      auto &offset = instruments.scanner.backdrop_offset;
+      if(changed || mfd_saved_mode != mfd.mode() || panels.mfd_blocked || transmission) {
+        offset = 0;
+      } else if(mfd_showing_radio && mfd.mode() == 3) {
+        offset = motion.window_y;
+      }
+      mfd_showing_radio = transmission;
+      if(panels.mfd_blocked) {
+        if(mfd_saved_mode == mfd.mode()) {
+          copy_panel(mfd_saved, frame);
+        } else if(mfd.mode() == 3) {
+          instruments.draw_scanner(frame, cockpit.layout(), 0, pressed, 0);
+        } else {
+          instruments.draw_mfd_chrome(frame, cockpit.layout(), mfd.mode(), pressed);
+        }
+        instruments.draw_mfd_interruption(frame, cockpit.layout(), panels.scanner_frame, panels.mfd_wipe);
+      } else if(transmission) {
         instruments.draw_mfd_chrome(frame, cockpit.layout(), mfd.mode(), pressed);
+        auto clip = frame.clip();
+        clip.left = mfd_area.left + 36;
+        if(motion.window_y > 0 && mfd_saved_mode == mfd.mode()) {
+          frame.clip(clip);
+          copy_panel(mfd_saved, frame);
+          clip.top += motion.window_y;
+          frame.clip(clip);
+        }
+        radio.draw_transmission(frame, cockpit.layout());
+      } else {
+        if(offset > 0) {
+          copy_panel(mfd_saved, frame);
+        }
+        mfd.draw(frame, cockpit.layout(), scene, world.combat(), instruments, world.pilot().turret().twist,
+                 presentation_time(), pressed, vec2<int32_t>{view.position[0], view.position[1]});
       }
-      instruments.draw_mfd_interruption(frame, cockpit.layout(), panels.scanner_frame, panels.mfd_wipe);
-    } else if(transmission) {
-      instruments.draw_mfd_chrome(frame, cockpit.layout(), mfd.mode(), pressed);
-      auto clip = frame.clip();
-      clip.left = mfd_area.left + 36;
-      if(motion.window_y > 0 && mfd_saved_mode == mfd.mode()) {
-        frame.clip(clip);
-        copy_panel(mfd_saved, frame);
-        clip.top += motion.window_y;
-        frame.clip(clip);
+      frame.clip(mfd_clip);
+      copy_panel(frame, mfd_saved);
+      mfd_saved_mode = mfd.mode();
+      ordnance.missile_strike = mfd.missile.strike;
+      if(!mfd.missile.tracked) {
+        ordnance.release_camera();
       }
-      radio.draw_transmission(frame, cockpit.layout());
     } else {
-      if(offset > 0) {
-        copy_panel(mfd_saved, frame);
+      // Refresh exposed instruments without advancing the missile camera
+      // or releasing its tracked projectile on a side or map view.
+      dash.clip(mfd_area);
+      if(panels.mfd_blocked || mfd.mode() == 5) {
+        copy_panel(mfd_saved, dash);
+      } else if(radio.transmission().image) {
+        instruments.draw_mfd_chrome(dash, cockpit.layout(), mfd.mode(), mfd_pressed);
+        radio.draw_transmission(dash, cockpit.layout());
+      } else {
+        mfd.draw(dash, cockpit.layout(), scene, world.combat(), instruments, gauges.twist,
+                 presentation_time(), mfd_pressed, vec2<int32_t>{view.position[0], view.position[1]});
       }
-      mfd.draw(frame, cockpit.layout(), scene, world.combat(), instruments, world.pilot().turret().twist,
-               presentation_time(), pressed, vec2<int32_t>{view.position[0], view.position[1]});
-    }
-    frame.clip(mfd_clip);
-    copy_panel(frame, mfd_saved);
-    mfd_saved_mode = mfd.mode();
-    ordnance.missile_strike = mfd.missile.strike;
-    if(!mfd.missile.tracked) {
-      ordnance.release_camera();
+      dash.clip({0, 0, 639, 479});
     }
     hud_target_input target;
     target.selected = self.target >= 0;
     target.armed = target.selected;
     target.locked = h.power.lamp;
-    target.component = saved_target.component;
     if(target.selected) {
       // Gunsight_SetValues copies the prior aim block to its children before
       // Gunsight_UpdateAndPaint reads the newly published target block.
-      auto point = saved_target.point;
+      target_picture const current{world.target_point(), world.combat().model(self.target).root->header.radius,
+                                   world.target_component().has_value()};
+      auto const &picture = active_view == 0 ? saved_target : current;
+      target.component = picture.component;
+      auto point = picture.point;
       for(size_t i{0}; i < 3; ++i) {
         target.world_delta[i] = wrap_long(int64_t(point[i]) - view.position[i]);
       }
@@ -554,14 +604,11 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       auto target_camera = rotation_transform(view.angles);
       target_camera.translation = view.position;
       target.view_point = transform_point(point, inverse_transform(target_camera));
-      target.radius = saved_target.radius;
-      if(!panels.hud_dark) {
-        saved_target = {world.target_point(), world.combat().model(self.target).root->header.radius,
-                        world.target_component().has_value()};
-      }
+      target.radius = picture.radius;
+      if(active_view == 0 && !panels.hud_dark) saved_target = current;
     }
     if(!panels.hud_dark) {
-      cockpit.target(frame, target, 0, projection_y);
+      cockpit.target(dash, target, 0, projection_y, zoom);
     }
     auto const &actor{scene.actors[player]};
     int speed;
@@ -575,23 +622,23 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
                             walker.controller().profile().field(4));
     }
     auto cursor = world.rules().group(actor.group).cursor;
-    if(gunsight.marker.tick(actor.position)) {
+    if(active_view == 0 && gunsight.marker.tick(actor.position)) {
       world.computer_message(0x1d);
     }
     if(!panels.hud_dark) {
-      gunsight.draw(frame, cockpit.layout(),
+      gunsight.draw(dash, cockpit.layout(),
                     {actor.position, world.rules().waypoint(actor.group, cursor + 1), self.heading, speed,
                      cursor, h.auto_track, presentation_time()});
       if(mfd.mode() != 3) {
-        instruments.draw_repeater(frame, cockpit.layout(), world.pilot().turret().twist);
+        instruments.draw_repeater(dash, cockpit.layout(), world.pilot().turret().twist);
       }
       if(razor) {
-        gunsight.altitude(frame, cockpit.layout(), actor.position[2],
+        gunsight.altitude(dash, cockpit.layout(), actor.position[2],
                           scene.ground.height_at(actor.position[0], actor.position[1]),
                           scene.ground.highest_height());
       }
     }
-    messages.draw(frame, cockpit.layout(), presentation_time(), motion.transitioning);
+    messages.draw(dash, cockpit.layout(), presentation_time(), motion.transitioning);
   }};
   auto draw{[&](bool advance_radio){
     // The original changes the display origin while retaining an unscrolled
@@ -605,7 +652,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     backing_frame = frame;
     backing_valid = true;
     frame_without_caption = frame;
-    radio.draw_caption(frame, cockpit.layout());
+    if(!canvas.pulled_back()) radio.draw_caption(frame, cockpit.layout());
     if(motion.mode != 4) {
       cockpit.scroll(frame, motion.window_y, motion.mode);
       cockpit.scroll(frame_without_caption, motion.window_y, motion.mode);
@@ -627,7 +674,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     auto text = status < 0 ? std::optional{mission_objective_lines(script, mission_text)}
                 : status == 5 ? outstanding_objective_lines(script, mission_text, world.rules().outstanding())
                               : std::nullopt;
-    if(display.settings()) canvas.composite(frame, cockpit);
+    composite(frame);
     auto const &background = display.settings() ? canvas.surface() : frame;
     int answer = show_mission_alert(
         display, panel, background, colours, status, result.closed, text, [&]{return read_input(false, false);},
@@ -669,26 +716,28 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   display.title("Earthsiege 2 Redux");
   unsigned rendered{0};
   framebuffer transition_source;
+  viewport transition_panel;
   bool stop{false};
   bool centre{false};
   auto choose_target{[&](bool nearest = false){world.choose_player_target(nearest);}};
   int pressed_widget{-1};
   constexpr int edge_widget = 300;
+  auto control_page = [&](std::array<int, 2> &p){
+    if(demo || !canvas.pulled_back() || cockpit_view == 4) return cockpit_view;
+    return cockpit.page_at(cockpit_view, p);
+  };
   auto hit_control{[&](std::array<int, 2> p){
     int command = cockpit_edge(cockpit_view, 2 * cockpit.layout().views[1].origin[1], p[0], p[1]);
     if(command >= 0) {
       return edge_widget + command;
     }
-    if(cockpit_view == 4) {
-      return -1;
-    }
-    if(cockpit_view == 1) {
+    int page = control_page(p);
+    if(cockpit_view == 0 && (page == 2 || page == 3)) return edge_widget + (page == 2 ? 4 : 5);
+    if(page == 1) {
       int widget = hdd.hit(p);
       return widget >= 0 ? widget + 200 : -1;
     }
-    if(cockpit_view != 0) {
-      return -1;
-    }
+    if(page != 0) return -1;
     for(int row{0}; row < cockpit.layout().words[4]; ++row) {
       if(cockpit.layout().rect(20 + 16 * row).contains(p[0], p[1])) {
         return row;
@@ -730,7 +779,9 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       if(right && widget >= 215) {
         return;
       }
-      hdd.click(pointer_position(), twice);
+      auto point = pointer_position();
+      control_page(point);
+      hdd.click(point, twice);
       if(widget < 215) {
         sounds.play(17);
       }
@@ -1400,7 +1451,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       int dy = (dest[1] - origin[1]) * 2;
       int travel = std::abs(dx ? dx : dy);
       int step = dx ? 20 : 10;
-      if(display.settings()) canvas.composite(frame_without_caption, cockpit);
+      composite(frame_without_caption, false);
       auto const &target = display.settings() ? canvas.surface() : frame_without_caption;
       // A resize can arrive between the two snapshots. In that case present
       // the destination immediately and avoid sliding misaligned images.
@@ -1411,8 +1462,14 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
         caption.begin_overlay();
         radio.draw_caption(caption, cockpit.layout());
         bool visible = std::ranges::find(caption.coverage(), 1) != caption.coverage().end();
-        for(int moved = step; moved < travel; moved += step) {
-          slide_cockpit(slide, transition_source, target, dx, dy, moved);
+        int distance = -1;
+        if(canvas.pulled_back()) {
+          auto const &p = canvas.controls();
+          distance = dx ? std::abs(transition_panel.x + dx * p.width / 640 - p.x)
+                        : std::abs(transition_panel.y + int(std::lround(dy * p.height / 480.)) - p.y);
+        }
+        for(int moved = step; distance && moved < travel; moved += step) {
+          slide_cockpit(slide, transition_source, target, dx, dy, moved, distance);
           if(visible) overlay_panel(slide, caption);
           display.present(slide, colours);
         }
@@ -1423,14 +1480,15 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
       view_cooldown = 2;
       motion.finish_slide();
       radio.transition = false;
-      radio.draw_caption(frame, cockpit.layout());
+      if(!canvas.pulled_back()) radio.draw_caption(frame, cockpit.layout());
     }
     if(!view_cooldown && view_command >= 0 && view_command != 2 && view_command != 3) {
       // Keep radio text stationary while the view moves below it.
-      if(display.settings()) canvas.composite(frame_without_caption, cockpit);
+      composite(frame_without_caption, false);
+      transition_panel = canvas.controls();
       transition_source = display.settings() ? canvas.surface() : frame_without_caption;
     }
-    if(display.settings()) canvas.composite(frame, cockpit);
+    composite(frame);
     auto const &presented = display.settings() ? canvas.surface() : frame;
     display.present(presented, colours);
     if(probe && probe->frame) {

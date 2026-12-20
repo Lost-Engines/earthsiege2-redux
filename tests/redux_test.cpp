@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include "render/mission_canvas.h"
@@ -59,6 +60,13 @@ void distances() {
     require(std::ranges::any_of(after, [](auto const &cell){return cell[1] > 140;}), "missing distant ground");
   }
 
+  // Razor, looking down at 90 degrees. The lower left glass sees
+  // (145, 82) through the edge of the side frustum at this heading.
+  far.update(256, 256, 13, 16384, {1202117, 655526, 16461}, {0, 0, -5436},
+             {9, 256, 256, {480, 74}, 360}, {0, 0, 959, 539}, 2, 10);
+  auto cells = terrain_cell_order(far.polygon, {146, 80}, false);
+  require(std::ranges::count(cells, vec2<int32_t>{145, 82}) == 1, "missing ground beside Razor");
+
   model_detail normal{9, 1024, 0, 1}, extended{9, 1024, 0, 10};
   std::array<int32_t, 2> levels{75, 18};
   vec3<int32_t> eye{0, 51000, 0};
@@ -74,6 +82,105 @@ void distances() {
   bsp.nodes.push_back({{0, 4096, 0}, 0, 0x4000, 0x4001});
   auto order = bsp_draw_order(bsp, {0, 600000, 0}, {}, true);
   require(order == std::vector<uint16_t>{1, 0}, "distant BSP order wrapped");
+}
+
+void field_of_view(resource_store const &resources) {
+  display_settings wide, narrow;
+  wide.zoom = display_settings::fov_zoom("90");
+  narrow.zoom = display_settings::fov_zoom("45");
+  require(std::abs(wide.zoom - 0.625) < 1e-12, "90 degree reference lens");
+  require(display_settings::fov_zoom("10") > narrow.zoom && display_settings::fov_zoom("170") < wide.zoom,
+          "field of view limits");
+  for(auto bad : {"", "nan", "inf", "0", "9.99", "170.01", "90deg", "90.0.0"}) {
+    try {display_settings::fov_zoom(bad);} catch(std::invalid_argument const &) {continue;}
+    throw std::runtime_error{"accepted invalid field of view"};
+  }
+  mission_canvas canvas;
+  scene_view view;
+  for(int chassis = 0; chassis < 9; ++chassis) {
+    cockpit_renderer cockpit{resources, chassis};
+    int const sight = cockpit.projection().centre[1];
+    auto project = [&](display_settings const &settings, int mode, render_size size, int shake = 0){
+      view.projection = cockpit.projection(mode);
+      view.projection.centre[1] += shake;
+      view.canvas_origin = cockpit.layout().views[mode].origin;
+      return canvas.begin(view, size, settings, mode, shake, sight).projection;
+    };
+    auto lens = project(wide, 0, {640, 480}, 3);
+    require(lens.centre == vec2<int32_t>{320, sight} && lens.focal_pixels == 320, "zoom moved the sight");
+    auto panel = canvas.controls();
+    require(panel.x == 120 && panel.width == 400 && panel.height == 300, "scaled cockpit panel");
+    require(project_point({512, 512, 0}, lens, projection_source::model)[0] == 640,
+            "45 degree ray must land on right edge");
+    lens = project(wide, 0, {854, 480});
+    require(lens.centre[0] == 427 && lens.focal_pixels == 320, "wide window cropped the view");
+
+    // Click through a 2x display, a letterboxed render target and the reduced panel.
+    viewport const outer = viewport::fit(1708, 1200, 854, 480, false);
+    auto const panel_point = canvas.controls();
+    double x = (outer.x + 2 * (panel_point.x + 200)) / 2.;
+    double y = (outer.y + 2 * (panel_point.y + 315)) / 2.;
+    auto point = outer.panel_position(panel_point, x, y, 854, 600, 1708, 1200);
+    require(point == std::array{320, 504} && cockpit.page_at(0, point) == 1 && point == std::array{320, 30},
+            "click missed exposed map");
+    framebuffer main, map;
+    cockpit.backdrop(main);
+    canvas.backdrop(main, cockpit);
+    map.begin_overlay();
+    map.pixel(point[0], point[1], 201);
+    canvas.composite(main, cockpit, nullptr, &map);
+    require(canvas.surface().pixels()[(panel_point.y + 315) * 854 + panel_point.x + 200] == 201,
+            "displayed map pixel differs from click");
+    point = {-320, 200};
+    require(cockpit.page_at(2, point) == 0 && point == std::array{320, 200}, "side view dashboard");
+    point = {320, -280};
+    require(cockpit.page_at(1, point) == 0 && point == std::array{320, 194}, "map view dashboard");
+    point = {-10, 585};
+    require(cockpit.page_at(0, point) < 0, "outside map");
+
+    lens = project(narrow, 0, {640, 480});
+    require(lens.focal_pixels == 773 && lens.centre[1] == sight && canvas.controls().width == 640,
+            "narrow lens moved the controls");
+    hud_target_input input;
+    input.selected = input.armed = true;
+    input.world_delta = input.view_point = {128, 2048, 0};
+    input.player_delta = {0, 2048};
+    input.radius = 128;
+    framebuffer hud;
+    hud.begin_overlay();
+    cockpit.target(hud, input, 0, 0, narrow.zoom);
+    auto aim = project_point(input.view_point, lens, projection_source::model);
+    bool ink = false;
+    for(int y = aim[1] - 6; y <= aim[1] + 6; ++y)
+      for(int x = aim[0] - 6; x <= aim[0] + 6; ++x)
+        ink |= hud.coverage()[y * 640 + x];
+    require(ink, "HUD mark missed the magnified target");
+    auto right = project(narrow, 2, {640, 480});
+    auto down = project(narrow, 1, {640, 480});
+    require(std::abs(project_point({640, 512, 0}, right, projection_source::model)[0] - 320) <= 1 &&
+            std::abs(project_point({0, 512, -474}, down, projection_source::model)[1] - sight) <= 1,
+            "zoom lost off-axis view");
+    // A glance stops as soon as the entire requested panel is visible.
+    for(int mode = 0; mode < 4; ++mode) {
+      lens = project(wide, mode, {1280, 480});
+      require(lens.centre[0] == 640, "side panel is already in view");
+      if(mode == 1) require(canvas.controls().y == 180, "pan to the bottom of the map");
+      for(auto size : {render_size{321, 817}, render_size{1, 1}}) {
+        project(wide, mode, size);
+        auto p = canvas.controls();
+        require(p.x >= 0 && p.y >= 0 && p.x + p.width <= size.width && p.y + p.height <= size.height,
+                "cockpit outside render target");
+        canvas.backdrop(main, cockpit);
+        canvas.composite(main, cockpit);
+      }
+    }
+    lens = project({}, 0, {640, 480});
+    require(lens.focal_pixels == 512 && !canvas.pulled_back(), "default lens");
+  }
+  view.projection = {9, 256, 256, {320, 180}};
+  auto external = canvas.begin(view, {640, 480}, wide);
+  require(!canvas.pulled_back() && external.projection.focal_pixels == 320 &&
+          canvas.controls().width == 640, "external view shrank the caption");
 }
 
 void projection_and_panels(resource_store const &resources) {
@@ -132,7 +239,9 @@ int main(int argc, char **argv) try {
   }
   distances();
   view_changes();
-  projection_and_panels(resource_store{argv[1]});
+  resource_store resources{argv[1]};
+  field_of_view(resources);
+  projection_and_panels(resources);
   std::cout << "Redux distances, projection and all nine cockpit layouts passed\n";
 } catch(std::exception const &error) {
   std::cerr << error.what() << '\n';

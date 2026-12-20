@@ -93,7 +93,7 @@ public:
   auto poll(window_event &event)->bool;
   void post_event(window_event event);
   auto keyboard() const->std::span<uint8_t const, GLFW_KEY_LAST + 1>;
-  auto pointer_position() const->std::array<int, 2>;
+  auto pointer_position(viewport const *panel = nullptr) const->std::array<int, 2>;
   void title(std::string_view value);
   void capture_mouse(bool captured);
   void move_pointer(int x, int y);

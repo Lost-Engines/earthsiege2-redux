@@ -175,6 +175,14 @@ int main() try {
       drain(other);
       callback(win, xy[0], xy[1]);
       require(other.poll(event) && event.x == 370 && event.y == 290, "Redux cockpit mouse mapping");
+      if(glfwGetPlatform() != GLFW_PLATFORM_WAYLAND) {
+        // Place the cursor below the forward cockpit, on the exposed map.
+        es::viewport panel{(bw - 640) / 2, (bh - 480) / 2, 640, 480};
+        auto map = panel.cursor(293, 510, w, h, bw, bh);
+        glfwSetCursorPos(win, map[0], map[1]);
+        auto p = other.pointer_position(&panel);
+        require(std::abs(p[0] - 293) <= 1 && std::abs(p[1] - 510) <= 1, "exposed map pointer");
+      }
     }
     require(other.native_handle() != nullptr, "second GLFW context owner");
   }

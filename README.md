@@ -7,9 +7,10 @@ the original English Windows 95 v1.1 data. The companion analysis lives in
 
 ![The Apocalypse escort at 1920x1080](docs/images/demo1-redux.png)
 
-[Compare the same frame at the original draw and detail distances](docs/images/demo1-original-distances.png).
-Look at the HERC just above the crosshair and the ridge behind it. Both shots
-come from frame 431 of the first demo at 1920x1080.
+[Try a 90° field of view](docs/images/demo1-fov90.png) or
+[compare the original draw and detail distances](docs/images/demo1-original-distances.png).
+All three shots show frame 431 of the first demo at 1920x1080. Watch the HERC
+above the crosshair and the ridge behind it.
 
 ## What changes in Redux
 
@@ -19,6 +20,10 @@ come from frame 431 of the first demo at 1920x1080.
   console. Cockpit turns, pause dialogs and the preferences preview keep the
   full-resolution view. The heads-down displays use the original instrument
   resolution.
+- Use `--fov 90` to see the command map below the dashboard while looking
+  ahead. The cockpit and scenery pull back together around the gunsight.
+  You can click any visible controls. Angles below the original 64.01° zoom
+  in through the glass and leave the instruments at their usual size.
 - By default you can see ten times as far, up to the edge of the terrain. The
   fog and shading follow the new distance. On maps with standard cells, the three
   terrain settings go from radii of 6, 10 and 14 cells to 60, 100 and 140.
@@ -31,14 +36,16 @@ come from frame 431 of the first demo at 1920x1080.
 | --- | --- |
 | `--resolution window` | Follow the window's drawable size (default). Headless runs default to 640x480. |
 | `--resolution WIDTHxHEIGHT` | Fix the render size, up to 8192 pixels on each axis. The picture fits inside the window. |
+| `--fov DEGREES` | Horizontal field of view at 4:3, from 10° to 170°. The default is 64.01°. Wider windows show more on both sides. |
 | `--scale N` | Set the initial window size to a multiple of 640x480. By default the window fits the desktop work area. |
 | `--distance-cutoff-multiplier N` | Set the visibility range for terrain and objects. Default 10. |
 | `--lod-distance-multiplier N` | Set how far away models switch to simpler shapes. Default 10. |
 
-Try the escort at HD resolution, then repeat with the original distance settings.
+Try the escort at HD resolution with a wider view, then compare it with the
+default view at the original draw and detail distances.
 
 ```sh
-./build/earthsiege2 --demo 1 --paced --resolution 1920x1080
+./build/earthsiege2 --demo 1 --paced --resolution 1920x1080 --fov 90
 ./build/earthsiege2 --demo 1 --paced --resolution 1920x1080 \
   --distance-cutoff-multiplier 1 --lod-distance-multiplier 1
 ```
@@ -184,7 +191,9 @@ releasing outside cancels. Right clicks act on the release position.
 
 Click the left or right edge of the forward cockpit to glance sideways.
 Click the opposite edge to return. The bottom edge opens the heads-down
-map and the top of that display returns to the forward view.
+map and the top of that display returns to the forward view. With a wide
+field of view the cockpit only moves far enough to show the whole panel.
+If you can already see it all, the view stays put.
 
 In Flash Comm, click an order or select it with A/G/H/O/C/E/F. Comma and period
 move through the list; X or XMIT sends it. Double-clicking an order also sends it.
@@ -281,10 +290,11 @@ check these effects in the live compositor, as described below.
 
 The original pixel comparisons below use the reference renderer. Separate
 Redux tests exercise high-resolution projection, distant terrain and model
-ordering, all nine cockpits, opaque black HUD text and mouse input after a
-resize. The demo test runs twice, once with the reference renderer and once
-at 854x480 with both multipliers at 10. Both runs check the same 5,801 mission
-snapshots, including the two known timer differences described under
+ordering, all nine cockpits, HUD targeting and mouse input after a resize.
+The demo tests run the reference renderer and two 854x480 Redux views at
+the default angle and 90°. Both Redux runs use 10 for the distance multipliers.
+All three runs check the same 5,801 mission snapshots, including the two
+known timer differences described under
 [Recorded demos](#recorded-demos).
 
 The 108 original model frames check Outlaw and Samson with standing,

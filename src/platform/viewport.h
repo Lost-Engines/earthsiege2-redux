@@ -40,6 +40,17 @@ struct viewport {
             static_cast<int>(std::floor((py * buffer_height / window_height - y) * canvas_height / height))};
   }
 
+  // Map through both the presentation rectangle and a cockpit panel
+  // inside the render target. Keep subpixel precision until the final step.
+  auto panel_position(viewport const &panel, double px, double py, int window_width, int window_height,
+                      int buffer_width, int buffer_height) const->std::array<int, 2> {
+    if(window_width <= 0 || window_height <= 0) return {-1, -1};
+    double const u = (px * buffer_width / window_width - x) * canvas_width / width;
+    double const v = (py * buffer_height / window_height - y) * canvas_height / height;
+    return {int(std::floor((u - panel.x) * panel.canvas_width / panel.width)),
+            int(std::floor((v - panel.y) * panel.canvas_height / panel.height))};
+  }
+
   auto relative(double const dx, double const dy, int const window_width, int const window_height,
                 int const buffer_width, int const buffer_height) const->std::array<double, 2> {
     if(window_width <= 0 || window_height <= 0) return {};

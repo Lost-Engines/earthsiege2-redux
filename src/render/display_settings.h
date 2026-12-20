@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,17 @@ struct display_settings {
   std::optional<render_size> resolution;
   double lod{10};
   double cutoff{10};
+  double zoom{1};
+
+  // The original 4:3 view has 320 pixels on either side of a 512-pixel lens.
+  static double fov_zoom(std::string_view text) {
+    double degrees = 0;
+    auto end = text.data() + text.size();
+    auto [p, error] = std::from_chars(text.data(), end, degrees);
+    if(error != std::errc{} || p != end || !std::isfinite(degrees) || degrees < 10 || degrees > 170)
+      throw std::invalid_argument{"--fov expects a horizontal angle from 10 to 170 degrees"};
+    return (320. / 512.) / std::tan(degrees * std::numbers::pi / 360.);
+  }
 
   static auto size(std::string_view value)->std::optional<render_size> {
     if(value == "window" || value == "auto") return {};

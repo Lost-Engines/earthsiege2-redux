@@ -30,7 +30,11 @@ auto target_indicator(hud_target_input const &c, std::span<bitmap const> sprites
   if(front && !aligned) {
     // The original box uses ground distance, independently of the arrow's 3D range.
     int distance = std::max(fast_distance_2d(c.player_delta[0], c.player_delta[1]), 1);
-    int half = wrap_long(int64_t(c.radius >> 1) << c.projection.perspective_shift) / distance;
+    // The HUD caps height at 75 pixels. A 38-pixel half-size already
+    // reaches that branch, even at point-blank range with a narrow lens.
+    int half = c.projection.focal_pixels
+                   ? int(std::min<int64_t>(38, int64_t(c.radius >> 1) * c.projection.focal_pixels / distance))
+                   : wrap_long(int64_t(c.radius >> 1) << c.projection.perspective_shift) / distance;
     int top = p[1] - half;
     int bottom = p[1] + half;
     int height = std::abs(bottom - top);

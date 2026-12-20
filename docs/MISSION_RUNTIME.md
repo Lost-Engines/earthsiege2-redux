@@ -24,11 +24,12 @@ addresses refer to that build unless a different version is given.
 
 Redux uses the same simulation. The [mission canvas](../src/render/mission_canvas.cpp)
 draws the world at the requested resolution and places the original
-instruments in a centred 640 × 480 coordinate system. The [distance
-settings](../README.md#what-changes-in-redux) affect rendering. The pixel
-comparisons in this document use the reference renderer. The separate
-`redux_demos` test compares the simulation at 854 × 480 with both distance
-multipliers set to 10.
+instruments using their 640 × 480 coordinates. The [rendering
+options](../README.md#what-changes-in-redux) control the field of view,
+resolution and draw distances. The pixel comparisons in this document use
+the reference renderer. The `redux_demos` and `redux_fov_demos` tests check
+the same simulation snapshots at 854 × 480 with both distance multipliers
+set to 10, at the original angle and at 90° respectively.
 
 ## Mission launch
 
@@ -319,6 +320,28 @@ runs the simulation and composes the cockpit. The forward canopy comes
 from `HB0`, its glass mask from `HD0` and its layout from `VUE`.
 `COCKPIT.DPL` supplies the selected 24-colour scheme. Coordinates and
 pixel sizes in this section refer to the original 640 × 480 cockpit.
+
+### Field of view in Redux
+
+The 640 × 480 view has a focal length of 512 pixels. The angle between
+the two sides is `2 × atan(320 / 512)`, about 64.01°. Redux interprets
+`--fov` at this aspect ratio. At 90° the focal length falls to 320 pixels.
+A 16:9 window extends the horizontal angle to about 106.26°.
+
+Each cockpit's `VUE` file places the projection centre at a different
+height. Pulling back keeps that point fixed and scales the panel by the
+same factor as the world. This brings the side windows and the lower
+`HB1` console into view. Beyond the artwork, Redux follows the canopy
+struts up to the roof and extends the outer columns of the hull. The
+mouse uses the inverse transform to reach controls on each panel. A
+recorded demo already supplies original cockpit coordinates.
+
+Narrower angles keep the panel in place and magnify the world and the
+HUD target box together. A side glance keeps its sideways line of sight.
+The Razor also has glass beside the map, so its lower view uses a vertical
+offset. The main camera setting leaves the F6 missile feed at its own
+focal length. Radio captions, training text and dialogs retain their
+normal size.
 
 ### Instruments and sensor damage
 

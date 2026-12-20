@@ -4,8 +4,8 @@ namespace earthsiege2 {
 mission_visuals::mission_visuals(resource_store const &r)
     : flat_models{read_model(r.read("dts/flat2.dts"))} {}
 auto mission_visuals::draw(framebuffer &target, scene_renderer &renderer, mission_scene const &scene,
-                           mission_runtime &world, scene_view const &view)->scene_render_counts {
-  world.prepare_draw();
+                           mission_runtime &world, scene_view const &view, bool prepare)->scene_render_counts {
+  if(prepare) world.prepare_draw();
   for(auto const &u : world.combat().ordered_units()) {
     if(auto h = world.combat().herc(u.id)) {
       for(size_t i{0}; i < h->firing.size(); ++i) {

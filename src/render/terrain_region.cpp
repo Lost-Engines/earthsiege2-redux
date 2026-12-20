@@ -2,6 +2,7 @@
 // analysis. The ordered walk is compared with the original terrain callbacks.
 #include "terrain_region.h"
 #include <algorithm>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -215,6 +216,14 @@ void terrain_region::update(unsigned int columns, unsigned int rows, unsigned in
   for(auto &p : points) p = subtract(p, position);
   for(size_t index : {4, 5, 2, 3, 1, 0}) {
     auto p{planes[index]};
+    if(projection.focal_pixels && index != 1) {
+      // The original margin shifts each plane along a camera axis.
+      // At grazing angles this can add almost no ground coverage. Keep
+      // the same allowance in grid space so rounding the frustum corners
+      // and splitting at the observer's cell cannot drop an edge tile.
+      auto padding = int64_t(margin) * (std::abs(p.normal[0]) + std::abs(p.normal[1]));
+      p.distance = std::max(p.distance, padding);
+    }
     bool const vertical{p.normal[2] == 0 && (p.normal[0] || p.normal[1])};
     if(!vertical && p.normal[2] > 0) p.distance += int64_t(highest) * p.normal[2];
     points = keep_front(p, points);

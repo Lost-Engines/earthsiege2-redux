@@ -53,6 +53,8 @@ auto run(int argc, char **argv)->int {
     auto value = [&]{return option == argument ? next() : argument.substr(option.size() + 1);};
     if(option == "--resolution") {
       options.graphics.resolution = display_settings::size(value());
+    } else if(option == "--fov") {
+      options.graphics.zoom = display_settings::fov_zoom(value());
     } else if(option == "--lod-distance-multiplier") {
       options.graphics.lod = display_settings::multiplier(option, value());
     } else if(option == "--distance-cutoff-multiplier") {
@@ -90,6 +92,7 @@ auto run(int argc, char **argv)->int {
     } else if(argument == "--help") {
       std::cout
           << "Earthsiege 2 Redux\n  --resolution WxH|window       Fixed 3D resolution or follow window (default)\n  "
+             "--fov DEGREES                 Horizontal field of view at 4:3 (10-170, default 64.01)\n  "
              "--lod-distance-multiplier N   Model detail range (default 10)\n  "
              "--distance-cutoff-multiplier N  World visibility range (default 10)\n  --data DIRECTORY  Original installation or VOL directory\n  --scale N      "
              "   Integer window scale (default: fit desktop)\n  --frames N        Exit after N frames "

@@ -190,7 +190,7 @@ if(BUILD_TESTING)
   add_executable(redux_test tests/redux_test.cpp)
   target_link_libraries(redux_test PRIVATE earthsiege2_core)
   add_test(NAME redux_rendering COMMAND redux_test "${CMAKE_CURRENT_SOURCE_DIR}/assets/game")
-  add_test(NAME redux_widescreen COMMAND earthsiege2 --demo 1 --no-audio --frames 4 --resolution 1367x769
+  add_test(NAME redux_widescreen COMMAND earthsiege2 --demo 1 --no-audio --frames 4 --resolution 1367x769 --fov=90
     --lod-distance-multiplier=3.5 --distance-cutoff-multiplier 6 --save-dir "${CMAKE_CURRENT_BINARY_DIR}/redux-saves"
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/redux.ppm")
   set_tests_properties(redux_widescreen PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1")
@@ -207,7 +207,8 @@ if(BUILD_TESTING)
   target_link_libraries(demo_trace PRIVATE earthsiege2_core earthsiege2_media glfw OpenGL::GL pcm_device)
   add_test(NAME original_demos COMMAND demo_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-demos.bin")
   add_test(NAME redux_demos COMMAND demo_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-demos.bin" --redux)
-  set_tests_properties(original_demos redux_demos PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 600)
+  add_test(NAME redux_fov_demos COMMAND demo_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/original-demos.bin" --redux-fov)
+  set_tests_properties(original_demos redux_demos redux_fov_demos PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1" TIMEOUT 600)
   add_executable(cockpit_trace tests/cockpit_trace.cpp src/platform/window.cpp src/platform/mission_window.cpp src/platform/mission_alert.cpp src/platform/mission_preferences.cpp src/platform/joystick.cpp src/platform/audio_output.cpp)
   target_link_libraries(cockpit_trace PRIVATE earthsiege2_core earthsiege2_media glfw OpenGL::GL pcm_device)
   add_test(NAME original_cockpit COMMAND cockpit_trace "${CMAKE_CURRENT_SOURCE_DIR}/assets/game" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/cockpit-frames.bin")

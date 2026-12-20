@@ -255,11 +255,18 @@ void window::post_event(window_event event) {
 auto window::keyboard() const->std::span<uint8_t const, GLFW_KEY_LAST + 1> {
   return keys;
 }
-auto window::pointer_position() const->std::array<int, 2> {
+auto window::pointer_position(viewport const *panel) const->std::array<int, 2> {
   if(!handle || captured || pointer_override) return pointer;
   double x{0.0};
   double y{0.0};
   glfwGetCursorPos(handle.get(), &x, &y);
+  if(panel) {
+    int w, h, bw, bh;
+    glfwGetWindowSize(handle.get(), &w, &h);
+    glfwGetFramebufferSize(handle.get(), &bw, &bh);
+    auto outer = viewport::fit(bw, bh, pixel_width, pixel_height, false);
+    return outer.panel_position(*panel, x, y, w, h, bw, bh);
+  }
   return logical_position(x, y);
 }
 auto window::logical_position(double x, double y) const->std::array<int, 2> {
