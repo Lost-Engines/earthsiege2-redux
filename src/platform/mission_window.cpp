@@ -62,7 +62,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
   auto player = world.player();
   auto &h{*world.combat().herc(player)};
   bool razor = world.aircraft().flies(player);
-  joystick_device joystick;
+  joystick_device joystick{probe ? probe->joystick : joystick_source{}};
   // A host disconnect clears the walking bindings, including the recorded
   // target button. Keep the tape's controller for the entire replay.
   auto capabilities = [&]{return demo ? demo->controller : joystick.capabilities();};
@@ -106,7 +106,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     connected = cap.present;
     configure_controller(cap);
     if(demo) {
-      return demo->poll(keyjoy.backturn, live_input.latches[0]);
+      return demo->poll(keyjoy.backturn, live_input.steering_latch(camera, missile));
     }
     return live_input.build(held, keys_enabled && keys[GLFW_KEY_SPACE] ? 1 : 0, joystick.poll(), cap,
                             options, {razor, camera, missile, keyjoy});
@@ -1407,6 +1407,9 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
         view_destination = view_command = -1;
       }
       external_camera.tick(delta);
+      if(probe && probe->camera) {
+        probe->camera(world.tick_count(), external_camera.current());
+      }
       auto coarse = presentation_time();
       motion.change_view(cockpit_view);
       motion.transitioning = view_destination >= 0;
