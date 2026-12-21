@@ -20,6 +20,7 @@ struct display_settings {
   double lod{10};
   double cutoff{10};
   double zoom{1};
+  double fog{2};
 
   // The original 4:3 view has 320 pixels on either side of a 512-pixel lens.
   static double fov_zoom(std::string_view text) {

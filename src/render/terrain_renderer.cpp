@@ -61,7 +61,7 @@ auto terrain_commands(terrain_surface const &ground, terrain_view const &view, t
       }
     }
     int32_t const nearest{std::min({points[0][1], points[1][1], points[2][1], points[3][1]})};
-    auto const bias{fog_slice(nearest, region.radius << ground.cell_shift, fog_slices) * shade_levels * 256};
+    auto const bias{fog_slice(nearest, region.fog_distance, fog_slices) * shade_levels * 256};
     std::array<vec2<int32_t>, 4> uv;
     if(!material.block_shift) {
       uv = {{{0, 0}, {0, 255}, {255, 255}, {255, 0}}};

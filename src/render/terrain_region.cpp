@@ -170,10 +170,14 @@ auto spans(std::vector<vec2<int32_t>> polygon)->polygon_edges {
 
 void terrain_region::update(unsigned int columns, unsigned int rows, unsigned int cell_shift, int32_t highest,
                             vec3<int32_t> const &position, vec3<int16_t> const &angles,
-                            camera_projection const &projection, rectangle bounds, unsigned int detail, double cutoff) {
+                            camera_projection const &projection, rectangle bounds, unsigned int detail,
+                            double cutoff, double fog) {
   if(columns < 2 || rows < 2 || cell_shift < 1 || cell_shift > 20 || detail > 2 || projection.perspective_shift > 20) throw std::invalid_argument{"invalid terrain view"};
   radius = std::array<int32_t, 3>{6, 10, 14}[detail];
   if(cell_shift > 14) radius >>= cell_shift - 14;
+  // Scale the original fade in world units before clipping the draw radius
+  // to the map. A fractional fog setting can move the fade by less than a cell.
+  fog_distance = int32_t(std::clamp((radius << cell_shift) * fog + 0.5, 1., double(std::numeric_limits<int32_t>::max())));
   // A 32-bit plane distance wraps beyond about 64 cells. Carry dot products
   // through clipping at 64 bits and stop growing the region past the map.
   int const limit = std::min<int>(2 * std::max(columns, rows), 1 << (26 - cell_shift));

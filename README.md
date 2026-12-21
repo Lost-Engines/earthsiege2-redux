@@ -8,9 +8,9 @@ the original English Windows 95 v1.1 data. The companion analysis lives in
 ![The Apocalypse escort at 1920x1080](docs/images/demo1-redux.png)
 
 [Try a 90° field of view](docs/images/demo1-fov90.png) or
-[compare the original draw and detail distances](docs/images/demo1-original-distances.png).
-All three shots show frame 431 of the first demo at 1920x1080. Watch the HERC
-above the crosshair and the ridge behind it.
+[compare the original distance settings](docs/images/demo1-original-distances.png).
+All three shots show frame 431 of the first demo at 1920x1080. Look for the
+targeted HERC and the ridge behind it.
 
 ## What changes in Redux
 
@@ -24,12 +24,14 @@ above the crosshair and the ridge behind it.
   ahead. The cockpit and scenery pull back together around the gunsight.
   You can click any visible controls. Angles below the original 64.01° zoom
   in through the glass and leave the instruments at their usual size.
-- By default you can see ten times as far, up to the edge of the terrain. The
-  fog and shading follow the new distance. On maps with standard cells, the three
-  terrain settings go from radii of 6, 10 and 14 cells to 60, 100 and 140.
-- HERCs, structures and their moving parts keep their detailed models ten times
-  as far away. You can adjust that distance separately. Neither setting affects
-  the simulation or the timing of a recorded demo.
+- Redux draws terrain and objects up to ten times as far away. On maps with
+  standard cells, the three terrain detail settings give you a draw radius
+  of 60, 100 or 140 cells. HERCs and buildings also keep their detailed
+  models ten times as far away.
+- Fog and distance shading reach twice as far as in the original game. On
+  high terrain detail the first 14 cells stay clear, then the hills fade
+  into the haze out to cell 28. You can move the fog closer or farther away
+  without changing how much of the map gets drawn.
 - [Demos](#recorded-demos) use the joystick settings saved on the tape. You
   can watch the same battle on a laptop or a machine with a flight stick,
   and Alt+Tab leaves the replay running.
@@ -43,19 +45,25 @@ above the crosshair and the ridge behind it.
 | `--scale N` | Set the initial window size to a multiple of 640x480. By default the window fits the desktop work area. |
 | `--distance-cutoff-multiplier N` | Set the visibility range for terrain and objects. Default 10. |
 | `--lod-distance-multiplier N` | Set how far away models switch to simpler shapes. Default 10. |
+| `--fog-distance-multiplier N` | Set the range of fog and distance shading. Default 2. |
 
 Try the escort at HD resolution with a wider view, then compare it with the
-default view at the original draw and detail distances.
+default view at the original draw, detail and fog distances.
 
 ```sh
 ./build/earthsiege2 --demo 1 --paced --resolution 1920x1080 --fov 90
 ./build/earthsiege2 --demo 1 --paced --resolution 1920x1080 \
-  --distance-cutoff-multiplier 1 --lod-distance-multiplier 1
+  --distance-cutoff-multiplier 1 --lod-distance-multiplier 1 --fog-distance-multiplier 1
 ```
 
-Both multipliers accept positive fractional values. If drawing the distant scenery
-slows the game down, try `--distance-cutoff-multiplier 3` first. The cockpit view,
-external camera and mission preview share the same settings.
+The opening view of demo 1 is a good place to try different fog distances.
+Use `--fog-distance-multiplier 1` for the original haze, `1.5` for a little
+more visibility or `10` for a clear view of distant ridges.
+
+All three multipliers accept positive fractional values. If drawing distant
+scenery slows the game down, try `--distance-cutoff-multiplier 3` first.
+The cockpit view, external camera and mission preview share these settings.
+They have no effect on the simulation or the timing of a recorded demo.
 
 ## The original game in C++
 
@@ -295,7 +303,8 @@ The original pixel comparisons below use the reference renderer. Separate
 Redux tests exercise high-resolution projection, distant terrain and model
 ordering, all nine cockpits, HUD targeting and mouse input after a resize.
 The demo tests run the reference renderer and two 854x480 Redux views at
-the default angle and 90°. Both Redux runs use 10 for the distance multipliers.
+the default angle and 90°. Both Redux runs use the defaults of 10× draw
+and model detail distances and 2× fog distance.
 All three runs check the same 5,801 mission snapshots, including the two
 known timer differences described under
 [Recorded demos](#recorded-demos).

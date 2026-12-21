@@ -273,6 +273,7 @@ auto play_mission(window &display, resource_store const &resources, mission_scri
     scene_view camera;
     if(auto const &settings = display.settings()) {
       camera.cutoff_multiplier = settings->cutoff;
+      camera.fog_multiplier = settings->fog;
       camera.lod_multiplier = settings->lod;
       camera.projection.focal_pixels = 128;
     }

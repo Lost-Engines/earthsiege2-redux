@@ -191,7 +191,8 @@ if(BUILD_TESTING)
   target_link_libraries(redux_test PRIVATE earthsiege2_core)
   add_test(NAME redux_rendering COMMAND redux_test "${CMAKE_CURRENT_SOURCE_DIR}/assets/game")
   add_test(NAME redux_widescreen COMMAND earthsiege2 --demo 1 --no-audio --frames 4 --resolution 1367x769 --fov=90
-    --lod-distance-multiplier=3.5 --distance-cutoff-multiplier 6 --save-dir "${CMAKE_CURRENT_BINARY_DIR}/redux-saves"
+    --lod-distance-multiplier=3.5 --distance-cutoff-multiplier 6 --fog-distance-multiplier=1.75
+    --save-dir "${CMAKE_CURRENT_BINARY_DIR}/redux-saves"
     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/redux.ppm")
   set_tests_properties(redux_widescreen PROPERTIES ENVIRONMENT "EARTHSIEGE2_HEADLESS=1")
   add_test(NAME redux_dimensions COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_resolution.cmake")

@@ -26,10 +26,10 @@ Redux uses the same simulation. The [mission canvas](../src/render/mission_canva
 draws the world at the requested resolution and places the original
 instruments using their 640 × 480 coordinates. The [rendering
 options](../README.md#what-changes-in-redux) control the field of view,
-resolution and draw distances. The pixel comparisons in this document use
-the reference renderer. The `redux_demos` and `redux_fov_demos` tests check
-the same simulation snapshots at 854 × 480 with both distance multipliers
-set to 10, at the original angle and at 90° respectively.
+resolution, draw distance, model detail and fog. The pixel comparisons in
+this document use the reference renderer. The `redux_demos` and
+`redux_fov_demos` tests check the same simulation snapshots at 854 × 480
+with the default Redux distances, at the original angle and at 90° respectively.
 
 ## Mission launch
 
@@ -590,6 +590,15 @@ sorted actors. A vehicle occupies a structure slot in the simulation but
 draws with tag 10. Its distance comes from its position. A building uses
 its raised aim point. That height difference can move a model into the
 next fog band.
+
+The [terrain region](../src/render/terrain_region.cpp) scales the original
+visibility radius separately for drawing and fog. The draw limit uses whole
+cells. The fog range uses world units so you can adjust it by a fraction of a
+cell. The [fog bands](../src/render/environment.cpp) span the second half
+of that range. Each ground cell uses the depth of its nearest corner.
+Objects use their own distance for fog and divide it by the fog multiplier
+when selecting [palette ramps](../src/render/distance_shading.cpp) from
+the world's distance tables. Model detail uses a separate multiplier.
 
 HERC shadows and permanent pod marks share pool 0, tag 9. Four terrain
 probes set the pitch, roll and height each time a shape draws.

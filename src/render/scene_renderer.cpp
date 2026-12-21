@@ -188,7 +188,7 @@ auto scene_renderer::draw(framebuffer &target, mission_scene const &scene, scene
   scene_render_counts counts;
   auto const surface{surface_of(scene.ground)};
   region.update(surface.columns, surface.rows, surface.cell_shift, surface.highest, view.position,
-                view.angles, view.projection, view.bounds, view.detail, view.cutoff_multiplier);
+                view.angles, view.projection, view.bounds, view.detail, view.cutoff_multiplier, view.fog_multiplier);
   if(view.sky) {
     sky_view sky;
     sky.scale = view.projection.perspective_shift - 8;
@@ -258,9 +258,9 @@ auto scene_renderer::draw(framebuffer &target, mission_scene const &scene, scene
       // Ground shapes use the fog slice already installed by their terrain
       // cell. They bypass object shading and precede its sorted objects.
       if(!entry.ground) {
-        int const shade_distance = int(std::min(1.0e9, entry.distance / view.cutoff_multiplier));
+        int const shade_distance = int(std::min(1.0e9, entry.distance / view.fog_multiplier));
         shading.apply(raster_palette, tag, shade_distance, entry.radius);
-        fog_bias = fog_slice(entry.distance, order_view.visibility, fog_slices) * shade_levels * 256;
+        fog_bias = fog_slice(entry.distance, region.fog_distance, fog_slices) * shade_levels * 256;
       }
       draw_object(entry.id, &entry);
       ++counts.objects;

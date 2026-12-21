@@ -113,6 +113,7 @@ auto mission_canvas::begin(scene_view view, render_size size, display_settings c
   view.bounds = image.clip();
   view.lod_multiplier = settings.lod;
   view.cutoff_multiplier = settings.cutoff;
+  view.fog_multiplier = settings.fog;
   view.regions = nullptr;
   return view;
 }

@@ -56,6 +56,7 @@ void distances() {
     auto before = update(near, 1);
     auto after = update(far, 10);
     require(near.radius == 14 && far.radius == 140, "draw distance");
+    require(near.fog_distance == (14 << 14) && far.fog_distance == near.fog_distance, "draw range moved the fog");
     require(after.size() > before.size() * 20, "frustum wrapped beyond 64 cells");
     require(std::ranges::any_of(after, [](auto const &cell){return cell[1] > 140;}), "missing distant ground");
   }
@@ -82,6 +83,39 @@ void distances() {
   bsp.nodes.push_back({{0, 4096, 0}, 0, 0x4000, 0x4001});
   auto order = bsp_draw_order(bsp, {0, 600000, 0}, {}, true);
   require(order == std::vector<uint16_t>{1, 0}, "distant BSP order wrapped");
+}
+
+void terrain_fog() {
+  // A level camera facing straight along a row of flat cells.
+  std::vector<terrain_cell> cells(64 * 64);
+  terrain_surface ground{64, 64, 13, 256, 0, cells};
+  std::array materials{terrain_material{}};
+  terrain_view view;
+  view.position = {32 << 13, 4 << 13, 1000};
+  view.projection = {9, 256, 256, {320, 240}, 512};
+  view.bounds = {0, 0, 639, 479};
+  view.cutoff_multiplier = 3;
+  terrain_region region;
+  auto draw = [&](double fog){
+    view.fog_multiplier = fog;
+    region.update(ground.columns, ground.rows, ground.cell_shift, ground.highest, view.position, view.angles,
+                  view.projection, view.bounds, view.detail, view.cutoff_multiplier, view.fog_multiplier);
+    return terrain_commands(ground, view, region, materials, 32, 12);
+  };
+  auto band = [](auto const &commands, int depth){
+    auto cell = std::ranges::find(commands, vec2<int32_t>{32, 4 + depth}, &terrain_command::cell);
+    require(cell != commands.end(), "missing terrain beyond fog");
+    return cell->fog_bias / (32 * 256);
+  };
+  auto normal = draw(2);
+  require(band(normal, 14) == 0 && band(normal, 21) == 5 && band(normal, 28) == 11 && band(normal, 35) == 11,
+          "terrain fog gradient");
+  auto distant = draw(10);
+  require(band(distant, 21) == 0 && normal.size() == distant.size(), "independent fog and draw distances");
+  for(size_t i = 0; i < normal.size(); ++i) distant[i].fog_bias = normal[i].fog_bias;
+  require(normal == distant, "fog changed the ground geometry or draw order");
+  draw(1.25);
+  require(region.fog_distance == (17 << 13) + (1 << 12), "fractional fog distance");
 }
 
 void field_of_view(resource_store const &resources) {
@@ -192,7 +226,12 @@ void projection_and_panels(resource_store const &resources) {
   require(p.centre == vec2<int32_t>{960, 540} && p.focal_pixels == 1152, "widescreen focal length");
   require(project_point({1, 1024, 1}, p, projection_source::model) == vec2<int32_t>{961, 539},
           "small vertex displacements must survive until final projection");
-  require(wide.cutoff_multiplier == 10 && wide.lod_multiplier == 10, "Redux defaults");
+  require(wide.cutoff_multiplier == 10 && wide.lod_multiplier == 10 && wide.fog_multiplier == 2, "Redux defaults");
+  display_settings settings;
+  settings.fog = 1.25;
+  auto tuned = canvas.begin(view, {1920, 1080}, settings);
+  require(tuned.fog_multiplier == 1.25 && tuned.cutoff_multiplier == 10 && tuned.lod_multiplier == 10,
+          "custom fog range");
   auto controls = viewport::fit(1920, 1080, 640, 480, false);
   require(controls.x == 240 && controls.width == 1440, "centre the dashboard");
   for(int chassis = 0; chassis < 9; ++chassis) {
@@ -238,6 +277,7 @@ int main(int argc, char **argv) try {
     throw std::runtime_error{"accepted invalid multiplier"};
   }
   distances();
+  terrain_fog();
   view_changes();
   resource_store resources{argv[1]};
   field_of_view(resources);
